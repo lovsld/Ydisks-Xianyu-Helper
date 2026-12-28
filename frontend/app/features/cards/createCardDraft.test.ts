@@ -21,10 +21,30 @@ describe('新增卡密草稿', /* 验证校验分支与四种类型的载荷映�
     expect(buildCreatePayload({ ...emptyAddForm(), name: '接口', type: 'api', content: 'https://x/api' }).api_config).toMatchObject({ url: 'https://x/api', headers_action: 'replace' });
   });
 
-  test('成本单价只对 data 与 API 卡密校验并提交', /* 成本字段的校验与映射。 */ () => {
+  test('卡密+照片组创建时不要求内容且映射成本字段', /* paired 分支。 */ () => {
+    // 名称必填仍然生效；内容为空不再拦截 paired 类型。
+    expect(validateAddForm({ ...emptyAddForm(), name: '配对组', type: 'paired' })).toBe('');
+    expect(validateAddForm({ ...emptyAddForm(), type: 'paired' })).toBe('请输入卡密名称');
+    // 成本单价对 paired 生效。
+    expect(costApplies('paired')).toBe(true);
+    expect(validateAddForm({ ...emptyAddForm(), name: '配对组', type: 'paired', unit_cost: 'abc' })).toContain('成本单价');
+    // 载荷不携带任何内容字段，只提交元数据与成本。
+    expect(buildCreatePayload({ ...emptyAddForm(), name: ' 配对组 ', type: 'paired', content: '不应提交', unit_cost: ' 2.5 ' }))
+      .toMatchObject({ name: '配对组', type: 'paired', unit_cost: '2.5' });
+    // payload 是不带内容字段的 paired 创建载荷。
+    const payload = buildCreatePayload({ ...emptyAddForm(), name: '配对组', type: 'paired' });
+    expect(payload).not.toHaveProperty('text_content');
+    expect(payload).not.toHaveProperty('data_content');
+    expect(payload).not.toHaveProperty('image_url');
+    expect(payload).not.toHaveProperty('library_image_id');
+  });
+
+  test('成本单价只对 data、API 与卡密+照片卡密校验并提交', /* 成本字段的校验与映射。 */ () => {
     expect(costApplies('data')).toBe(true);
     expect(costApplies('api')).toBe(true);
+    expect(costApplies('paired')).toBe(true);
     expect(costApplies('text')).toBe(false);
+    expect(costApplies('image')).toBe(false);
     expect(costApplies(undefined)).toBe(false);
     expect(validateUnitCost('')).toBe('');
     expect(validateUnitCost(' 1.5 ')).toBe('');

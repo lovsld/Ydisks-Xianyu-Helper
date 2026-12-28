@@ -34,6 +34,24 @@ type cardRepositoryStub struct {
 	removedLines []string
 	removedCount int
 	removeErr    error
+	// pairedItems、pairedErr 是卡密+照片库存条目读写用例的预设结果与错误。
+	pairedItems []PairedItem
+	pairedErr   error
+	// addedPairedID 是录入成功时返回的预设新条目主键。
+	addedPairedID int64
+	// pairedQueryCardID、pairedQueryStatus 记录最近一次条目查询收到的卡密组与状态过滤。
+	pairedQueryCardID int64
+	pairedQueryStatus string
+	// addedPairedCardID、addedPairedItem 记录最近一次录入收到的卡密组与应用条目。
+	addedPairedCardID int64
+	addedPairedItem   PairedItem
+	// updatedPairedCardID、updatedPairedItemID、updatedPairedItem 记录最近一次照片修改收到的参数。
+	updatedPairedCardID int64
+	updatedPairedItemID int64
+	updatedPairedItem   PairedItem
+	// deletedPairedCardID、deletedPairedItemID 记录最近一次删除收到的参数。
+	deletedPairedCardID int64
+	deletedPairedItemID int64
 	// guardedExpected 是库存快照守卫更新收到的旧库存；guardedCalls 记录守卫更新调用次数。
 	guardedExpected string
 	guardedCalls    int
@@ -174,6 +192,30 @@ func (r *cardRepositoryStub) RemoveData(_ context.Context, _, _ int64, lines []s
 	return r.removedCount, r.removeErr
 }
 
+// ListPairedItems 记录查询条件，并返回预设库存条目或错误。
+func (r *cardRepositoryStub) ListPairedItems(_ context.Context, _, cardID int64, status string) ([]PairedItem, error) {
+	r.pairedQueryCardID, r.pairedQueryStatus = cardID, status
+	return r.pairedItems, r.pairedErr
+}
+
+// AddPairedItem 记录录入参数，并返回预设新条目主键或错误。
+func (r *cardRepositoryStub) AddPairedItem(_ context.Context, _, cardID int64, item PairedItem) (int64, error) {
+	r.addedPairedCardID, r.addedPairedItem = cardID, item
+	return r.addedPairedID, r.pairedErr
+}
+
+// UpdatePairedItem 记录照片修改参数，并返回预设错误。
+func (r *cardRepositoryStub) UpdatePairedItem(_ context.Context, _, cardID, itemID int64, item PairedItem) error {
+	r.updatedPairedCardID, r.updatedPairedItemID, r.updatedPairedItem = cardID, itemID, item
+	return r.pairedErr
+}
+
+// DeletePairedItem 记录删除参数，并返回预设错误。
+func (r *cardRepositoryStub) DeletePairedItem(_ context.Context, _, cardID, itemID int64) error {
+	r.deletedPairedCardID, r.deletedPairedItemID = cardID, itemID
+	return r.pairedErr
+}
+
 // TestServiceListAndGet 验证列表隔离、详情归属和查询错误边界。
 func TestServiceListAndGet(t *testing.T) {
 	// repository 是本测试共享的可观测持久化替身。
@@ -233,7 +275,7 @@ func TestServiceCreateValidation(t *testing.T) {
 		want string
 	}{
 		{name: "missing-name", draft: Draft{Type: "text", TextContent: "x"}, want: "名称和类型不能为空"},
-		{name: "invalid-type", draft: Draft{Name: "x", Type: "unknown"}, want: "类型必须为 text、data、image 或 api"},
+		{name: "invalid-type", draft: Draft{Name: "x", Type: "unknown"}, want: "类型必须为 text、data、image、paired 或 api"},
 		{name: "invalid-delay", draft: Draft{Name: "x", Type: "text", TextContent: "x", DelaySeconds: 3601}, want: "延时发货必须在 0 到 3600 秒之间"},
 		{name: "empty-text", draft: Draft{Name: "x", Type: "text", TextContent: "  "}, want: "文本卡密内容不能为空"},
 		{name: "empty-data", draft: Draft{Name: "x", Type: "data", DataContent: "\n"}, want: "数据卡密内容不能为空"},

@@ -1,4 +1,4 @@
-import { Code,CreditCard,FileText,Image as ImageIcon } from 'lucide-react';
+import { Code,CreditCard,FileText,Image as ImageIcon,ImagePlus } from 'lucide-react';
 import React from 'react';
 import type { Card } from '../api';
 
@@ -17,6 +17,8 @@ export const CardIcon: React.FC<CardIconProps> = ({ type }) => {
       return <ImageIcon className="w-5 h-5 text-purple-500" />;
     case 'api':
       return <Code className="w-5 h-5 text-blue-500" />;
+    case 'paired':
+      return <ImagePlus className="w-5 h-5 text-teal-500" />;
     default:
       return <CreditCard className="w-5 h-5 text-gray-500" />;
   }

@@ -324,27 +324,6 @@ type PublishAutomationRulesPort interface {
 	Ensure(context.Context, automationapp.RuleInput) error
 }
 
-// CardsPort 定义卡券库存 CRUD 与归属校验能力。
-type CardsPort interface {
-	// GetAPIEditor 读取所属用户主动打开的完整编辑模板。
-	GetAPIEditor(context.Context, int64, int64) (cardsapp.APIEditor, error)
-	// PrepareAPITest 合并所属卡密的已保存配置与临时测试草稿。
-	PrepareAPITest(context.Context, int64, int64, string) (string, error)
-	List(context.Context, int64) ([]cardsapp.Card, error)
-	Get(context.Context, int64, int64) (cardsapp.Card, error)
-	ExistsOwned(context.Context, int64, int64) (bool, error)
-	Create(context.Context, int64, cardsapp.Draft) (int64, error)
-	Update(context.Context, int64, int64, cardsapp.Draft) error
-	Delete(context.Context, int64, int64) error
-	// DeleteRestricted 供访问令牌删除卡券组，拒绝 API 卡。
-	DeleteRestricted(context.Context, int64, int64) error
-	AppendData(context.Context, int64, int64, string) (int, error)
-	// RemoveData 批量删除未售卡密，返回实际删除数与已不在库存的条数。
-	RemoveData(context.Context, int64, int64, []string) (int, int, error)
-	// CardSalesPort 提供售出台账的读取、导出、手动补录与成本修正能力。
-	CardSalesPort
-}
-
 // APIRequestTesterPort 定义卡券 API 测试请求所需的最小应用能力。
 type APIRequestTesterPort interface {
 	Test(context.Context, cardsapp.APIRequestTestInput) (cardsapp.APIRequestTestResult, error)

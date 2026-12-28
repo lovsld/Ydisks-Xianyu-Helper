@@ -15,13 +15,13 @@ CardBatchResponse,
   ManualSaleInput,
   SaleCostBackfillInput,
   SaleCostPreview,
-MutationIDResponse,OperationResponse
+MutationIDResponse,OperationResponse,PairedItem,PairedItemInput
 } from './models';
 import { ApiError, type RequestControlOptions } from '../../../shared/http/client';
 import { contractClient, contractMultipartBody, runContractRequest } from '../../../shared/api-contract/client';
 import { collectionFrom } from '../../../shared/http/contract';
 import { filenameFromContentDisposition } from '../../../shared/browser/download';
-import type { CardSaleRecordListTransport, CardSaleRecordTransport } from '../../../shared/api-contract/cards';
+import type { CardSaleRecordListTransport, CardSaleRecordTransport, PairedItemTransport } from '../../../shared/api-contract/cards';
 export type * from './models';
 // Cards
 // normalizeCard 归一化卡密数据。
@@ -149,6 +149,60 @@ export const removeCardData = async (cardId: number, lines: string[], options?: 
   // response 是删除计数，不回显卡密。
   const response = await runContractRequest(/* signal 控制删除请求的取消和超时。 */ signal => contractClient.POST('/api/v1/cards/{card_id}/remove-data', { params: { path: { card_id: String(cardId) } }, body: { lines }, signal }), options);
   return { removed: response.removed, missing: response.missing };
+};
+
+// normalizePairedItem 把传输层库存条目转换为 UI 模型；字段一一对应，不做展示派生。
+const normalizePairedItem = (item: PairedItemTransport): PairedItem => ({
+  id: item.id,
+  card_id: item.card_id,
+  code: item.code,
+  key_image_id: item.key_image_id,
+  receipt_image_id: item.receipt_image_id,
+  status: item.status,
+  sale_record_id: item.sale_record_id,
+  created_at: item.created_at,
+  sold_at: item.sold_at,
+});
+
+// getPairedItems 读取“卡密+照片”卡密组的库存条目列表，按录入顺序返回；status 为空时返回全部状态。
+export const getPairedItems = async (cardId: number, status?: PairedItem['status'], options?: RequestControlOptions): Promise<PairedItem[]> => {
+  // res 接口响应结果，用于当前 API 处理流程。
+  const res = await runContractRequest(/* signal 控制卡券列表读取的取消和超时。 */ signal => contractClient.GET('/api/v1/cards/{card_id}/paired-items', {
+    params: { path: { card_id: String(cardId) }, query: { status } },
+    signal,
+  }), options) as unknown;
+  // items 卡密组库存条目列表，用于当前 API 处理流程。
+  const items = collectionFrom<PairedItemTransport>(res, ['items', 'data']);
+  return items.map(normalizePairedItem);
+};
+
+// addPairedItem 录入一条未售的“卡密+照片”库存条目，返回新条目主键；卡面照片必填。
+export const addPairedItem = async (cardId: number, input: PairedItemInput, options?: RequestControlOptions): Promise<MutationIDResponse> => {
+  // response 是创建接口返回的数值主键响应。
+  return runContractRequest(/* signal 控制录入请求的取消和超时。 */ signal => contractClient.POST('/api/v1/cards/{card_id}/paired-items', {
+    params: { path: { card_id: String(cardId) } },
+    body: { code: input.code ?? '', key_image_id: input.key_image_id, receipt_image_id: input.receipt_image_id ?? 0 },
+    signal,
+  }), options);
+};
+
+// updatePairedItem 替换一条未售库存条目的卡面照片与小票照片；密钥文本不可修改，小票照片传 0 表示清除。
+export const updatePairedItem = async (cardId: number, itemId: number, input: PairedItemInput, options?: RequestControlOptions): Promise<OperationResponse> => {
+  // response 是通用成功响应。
+  return runContractRequest(/* signal 控制照片修改请求的取消和超时。 */ signal => contractClient.PUT('/api/v1/cards/{card_id}/paired-items/{item_id}', {
+    params: { path: { card_id: String(cardId), item_id: String(itemId) } },
+    body: { key_image_id: input.key_image_id, receipt_image_id: input.receipt_image_id ?? 0 },
+    signal,
+  }), options);
+};
+
+// deletePairedItem 删除一条未售库存条目；已售出台账不受影响，已发出条目由服务端拒绝。
+export const deletePairedItem = async (cardId: number, itemId: number, options?: RequestControlOptions): Promise<OperationResponse> => {
+  // response 是通用成功响应。
+  return runContractRequest(/* signal 控制删除请求的取消和超时。 */ signal => contractClient.DELETE('/api/v1/cards/{card_id}/paired-items/{item_id}', {
+    params: { path: { card_id: String(cardId), item_id: String(itemId) } },
+    signal,
+  }), options);
 };
 
 // testCardAPI 发送一次临时 API 配置测试请求，不保存卡密配置。

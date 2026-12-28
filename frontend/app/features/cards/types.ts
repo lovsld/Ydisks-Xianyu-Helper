@@ -1,5 +1,8 @@
-import type { Dispatch,SetStateAction } from 'react';
+import type { ComponentType,Dispatch,SetStateAction } from 'react';
 import type { Card,CardAppendResponse,CardBatchResponse } from './api';
+import type { CardStockDialogProps } from './components/CardStockDialog';
+import type { PairedStockPanelProps } from './components/PairedStockPanel';
+import type { CardCreateDialogComponent } from '../../../shared/ui/cardCreate';
 import type { LibraryImageChooserComponent } from '../../../shared/ui/imageSource';
 import type { RefundDraft } from './refundDraft';
 
@@ -7,6 +10,12 @@ import type { RefundDraft } from './refundDraft';
 export interface CardListProps {
   // libraryImageChooser 是应用壳按需注入的图片库选择器；缺省时图片卡密只能填写外链。
   libraryImageChooser?: LibraryImageChooserComponent;
+  // pairedStockPanel 是应用壳按需懒加载的“卡密+照片”库存条目面板；缺省时配对卡密组的未售页签不渲染面板，保持主分片在预算内。
+  pairedStockPanel?: ComponentType<PairedStockPanelProps>;
+  // cardCreateDialog 是应用壳按需注入的新建卡密弹窗；缺省时“添加新卡密”入口不打开弹窗，保持主分片在预算内。
+  cardCreateDialog?: CardCreateDialogComponent;
+  // cardStockDialog 是应用壳按需注入的库存记录弹窗；缺省时库存记录入口不打开弹窗，保持主分片在预算内。
+  cardStockDialog?: ComponentType<CardStockDialogProps>;
 }
 
 // AddCardForm 描述新增卡密组弹窗中的可编辑字段。

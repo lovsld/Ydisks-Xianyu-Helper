@@ -8,3 +8,5 @@ export type CardTransport = components['schemas']['CardResponse'];
 export type CardSaleRecordTransport = components['schemas']['CardSaleRecordResponse'];
 /** CardSaleRecordListTransport 表示生成的售出记录分页响应。 */
 export type CardSaleRecordListTransport = components['schemas']['CardSaleRecordListResponse'];
+/** PairedItemTransport 表示生成的“卡密+照片”库存条目响应。 */
+export type PairedItemTransport = components['schemas']['PairedItemResponse'];

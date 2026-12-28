@@ -1,7 +1,9 @@
 import { Download,Pencil,RefreshCw,Search,X } from 'lucide-react';
-import React,{ useState } from 'react';
+import React,{ Suspense,useState } from 'react';
+import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateTime } from '../../../../dateTime';
+import type { LibraryImageChooserComponent } from '../../../../shared/ui/imageSource';
 import type { Card,CardSaleRecord,CardSaleStatus } from '../models';
 import { useSaleSubmission } from '../saleCorrections';
 import { useCardExport,useCardSaleRecords } from '../saleRecords';
@@ -9,6 +11,7 @@ import { updateSaleCost } from '../api';
 import { useUnsoldSelection } from '../unsoldSelection';
 import { CostBackfillForm } from './CostBackfillForm';
 import { ManualSaleForm } from './ManualSaleForm';
+import type { PairedStockPanelProps } from './PairedStockPanel';
 import { UnsoldStockPanel } from './UnsoldStockPanel';
 
 // CardStockDialogProps 描述库存记录弹窗需要的卡密组和关闭回调。
@@ -19,6 +22,10 @@ export interface CardStockDialogProps {
   onClose: () => void;
   // onChanged 在补录或成本修正写入成功后调用，由页面刷新卡密组库存与已售数量。
   onChanged: () => void;
+  // libraryImageChooser 是应用壳注入的图片库选择器；“卡密+照片”条目照片录入使用，缺省时只能选择已上传的图片。
+  libraryImageChooser?: LibraryImageChooserComponent;
+  // pairedStockPanel 是应用壳按需懒加载的“卡密+照片”库存条目面板；缺省时配对卡密组的未售页签不渲染面板。
+  pairedStockPanel?: ComponentType<PairedStockPanelProps>;
 }
 
 // StockPanel 是弹窗内打开的操作表单；manual 携带预填卡密，空文本表示由用户手填。
@@ -95,9 +102,11 @@ const SaleRow: React.FC<SaleCostCellProps> = ({ cardId, record, onSaved, onBusy 
 );
 
 // CardStockDialog 展示单个卡密组的未售库存与售出历史，并提供未售 TXT、已售 CSV 导出。
-export const CardStockDialog: React.FC<CardStockDialogProps> = ({ card, onClose, onChanged }) => {
+export const CardStockDialog: React.FC<CardStockDialogProps> = ({ card, onClose, onChanged, libraryImageChooser, pairedStockPanel: PairedStockPanel }) => {
+  // isPaired 表示“卡密+照片”卡密组：未售页签使用库存条目面板，不提供手动补录（台账由发货写入）。
+  const isPaired = card.type === 'paired';
   // supportsUnsold 表示卡密组有本地库存；API 卡每次发货时远端取卡，只有售出历史。
-  const supportsUnsold = card.type === 'data';
+  const supportsUnsold = card.type === 'data' || isPaired;
   // tab 是当前页签，属于瞬时 UI 状态。
   const [tab, setTab] = useState<'unsold' | 'sold'>(supportsUnsold ? 'unsold' : 'sold');
   // searchInput 是搜索框中尚未提交的文本，提交后才写入查询条件。
@@ -141,7 +150,7 @@ export const CardStockDialog: React.FC<CardStockDialogProps> = ({ card, onClose,
             {supportsUnsold && (
               <button role="tab" aria-selected={tab === 'unsold'} onClick={/* 点击切换到未售页签。 */ () => selectTab('unsold')}
                 className={`px-4 py-2 rounded-xl font-bold ${tab === 'unsold' ? 'bg-contrast text-on-contrast' : 'bg-gray-100 text-gray-600'}`}>
-                未售 {selection.total}
+                {isPaired ? '未售条目' : `未售 ${selection.total}`}
               </button>
             )}
             <button role="tab" aria-selected={tab === 'sold'} onClick={/* 点击切换到已售页签。 */ () => selectTab('sold')}
@@ -161,7 +170,12 @@ export const CardStockDialog: React.FC<CardStockDialogProps> = ({ card, onClose,
             <CostBackfillForm card={card} onBusy={setWriting} onSaved={handleChanged} onCancel={/* 关闭批量修正表单。 */ () => setPanel(null)} />
           )}
 
-          {!panel && tab === 'unsold' && supportsUnsold && (
+          {!panel && tab === 'unsold' && isPaired && PairedStockPanel && (
+            <Suspense fallback={null}>
+              <PairedStockPanel cardId={card.id} chooser={libraryImageChooser} onBusy={setWriting} />
+            </Suspense>
+          )}
+          {!panel && tab === 'unsold' && supportsUnsold && !isPaired && (
             <UnsoldStockPanel selection={selection} exporter={exporter} onMarkSold={/* content 是要标记的卡密。 */ content => openPanel({ kind: 'manual', content })} />
           )}
 
@@ -186,7 +200,7 @@ export const CardStockDialog: React.FC<CardStockDialogProps> = ({ card, onClose,
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {supportsUnsold && (
+                {card.type === 'data' && (
                   <button type="button" onClick={/* 打开空白补录表单。 */ () => openPanel({ kind: 'manual', content: '' })} className="rounded-xl bg-gray-100 px-4 py-2 text-sm font-bold hover:bg-gray-200">补录已售</button>
                 )}
                 <button type="button" onClick={/* 打开批量修正成本表单。 */ () => openPanel({ kind: 'backfill' })} className="rounded-xl bg-gray-100 px-4 py-2 text-sm font-bold hover:bg-gray-200">批量修正成本</button>

@@ -78,6 +78,7 @@ type cardAPITestResponse struct {
 }
 
 // mountCardsReal 挂载卡券 CRUD、批量创建和库存追加路由；发货规则由 automation_rules 负责。
+// “卡密+照片”库存条目是新接口，只登记在 /api/v1 版本化路由中。
 func (s *Server) mountCardsReal(r chi.Router) {
 	r.Get("/cards", s.listCards)
 	r.Post("/cards", s.createCard)

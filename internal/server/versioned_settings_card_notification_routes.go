@@ -44,6 +44,11 @@ func (s *Server) mountVersionedSettingsCardNotificationRoutes(r chi.Router) {
 		r.Post("/api/v1/cards/batch", s.batchCreateCards)
 		r.Post("/api/v1/cards/{card_id}/append-data", s.appendCardData)
 		r.Post("/api/v1/cards/{card_id}/remove-data", s.removeCardData)
+		// “卡密+照片”库存条目的读取与逐条录入、照片替换和删除。
+		r.Get("/api/v1/cards/{card_id}/paired-items", s.listPairedItems)
+		r.Post("/api/v1/cards/{card_id}/paired-items", s.addPairedItem)
+		r.Put("/api/v1/cards/{card_id}/paired-items/{item_id}", s.updatePairedItem)
+		r.Delete("/api/v1/cards/{card_id}/paired-items/{item_id}", s.deletePairedItem)
 		r.Get("/api/v1/cards/{card_id}/api-editor", s.getCardAPIEditor)
 		r.Get("/api/v1/cards/{card_id}/sale-records", s.listCardSaleRecords)
 		r.Post("/api/v1/cards/{card_id}/sale-records", s.createManualCardSale)

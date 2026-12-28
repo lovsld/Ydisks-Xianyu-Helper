@@ -175,11 +175,15 @@ var commands = []command{
 
 	{name: "cards list", method: http.MethodGet, path: "/api/v1/cards", scope: "cards:read", help: "卡密组列表"},
 	{name: "cards get", method: http.MethodGet, path: "/api/v1/cards/{card_id}", scope: "cards:read", help: "卡密组详情"},
-	{name: "cards create", method: http.MethodPost, path: "/api/v1/cards", body: bodyFile, scope: "cards:manage", help: "新建卡密组（text、data、image 类型）"},
+	{name: "cards create", method: http.MethodPost, path: "/api/v1/cards", body: bodyFile, scope: "cards:manage", help: "新建卡密组（text、data、image、paired 类型）"},
 	{name: "cards update", method: http.MethodPut, path: "/api/v1/cards/{card_id}", body: bodyFile, scope: "cards:manage", help: "修改卡密组（整体覆盖：先 cards get 再提交；data 卡不改库存时省略 data_content）"},
 	{name: "cards delete", method: http.MethodDelete, path: "/api/v1/cards/{card_id}", dangerous: true, scope: "cards:manage", help: "删除卡密组"},
 
 	{name: "cards append", method: http.MethodPost, path: "/api/v1/cards/{card_id}/append-data", body: bodyFile, scope: "cards:manage", help: "向 data 类型卡密组追加库存"},
+	{name: "cards paired-list", method: http.MethodGet, path: "/api/v1/cards/{card_id}/paired-items", query: []string{"status"}, scope: "cards:read", help: "卡密+照片组库存条目列表（含卡密明文）"},
+	{name: "cards paired-add", method: http.MethodPost, path: "/api/v1/cards/{card_id}/paired-items", body: bodyFile, scope: "cards:manage", help: "录入一条未售卡密+照片库存条目（图片先用 library images upload 上传）"},
+	{name: "cards paired-update", method: http.MethodPut, path: "/api/v1/cards/{card_id}/paired-items/{item_id}", body: bodyFile, scope: "cards:manage", help: "替换一条未售库存条目的卡面照片与小票照片"},
+	{name: "cards paired-delete", method: http.MethodDelete, path: "/api/v1/cards/{card_id}/paired-items/{item_id}", dangerous: true, scope: "cards:manage", help: "删除一条未售库存条目"},
 	{name: "cards sales", method: http.MethodGet, path: "/api/v1/cards/{card_id}/sale-records", query: []string{"status", "search", "page", "page_size"}, scope: "cards:read", help: "卡密售出记录（含卡密明文）"},
 	{name: "orders delivered-cards", method: http.MethodGet, path: "/api/v1/orders/{order_id}/delivered-cards", scope: "cards:read", help: "订单已发卡密（含卡密明文）"},
 

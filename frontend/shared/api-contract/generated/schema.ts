@@ -827,6 +827,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cards/{card_id}/paired-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * getApiV1CardsBycard_idPairedItems
+         * @description 读取“卡密+照片”（paired）类型卡密组的库存条目，按录入顺序返回；status 查询参数可按 unsold/reserved/sold 过滤，无条目时返回空数组。
+         */
+        get: operations["getApiV1CardsBycard_idPairedItems"];
+        put?: never;
+        /**
+         * postApiV1CardsBycard_idPairedItems
+         * @description 录入一条未售的“卡密+照片”库存条目；卡面照片必填、小票照片可选，同组内重复密钥返回 409。
+         */
+        post: operations["postApiV1CardsBycard_idPairedItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cards/{card_id}/paired-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * putApiV1CardsBycard_idPairedItemsByitem_id
+         * @description 替换一条未售库存条目的卡面照片与小票照片；密钥文本不可修改。条目已发出或待核对时返回 409。
+         */
+        put: operations["putApiV1CardsBycard_idPairedItemsByitem_id"];
+        post?: never;
+        /**
+         * deleteApiV1CardsBycard_idPairedItemsByitem_id
+         * @description 删除一条未售库存条目，不影响售出记录；仅限登录会话与 cards:manage 令牌。条目已发出或待核对时返回 409。
+         */
+        delete: operations["deleteApiV1CardsBycard_idPairedItemsByitem_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cards/{card_id}/remove-data": {
         parameters: {
             query?: never;
@@ -3858,7 +3906,7 @@ export interface components {
         CardMutationRequest: {
             name?: string;
             /** @enum {string} */
-            type?: "api" | "text" | "data" | "image";
+            type?: "api" | "text" | "data" | "image" | "paired";
             api_config?: components["schemas"]["APICardConfigMutation"] | string;
             text_content?: string;
             data_content?: string;
@@ -3875,6 +3923,41 @@ export interface components {
             spec_value?: string;
             /** @description 单位成本（元，0 到 10000000、最多两位小数）；空字符串表示 0，省略时更新保留原值、创建为 0。只计入 data 与 API 卡密的售出成本。 */
             unit_cost?: string;
+        };
+        PairedItemResponse: {
+            id: number;
+            card_id: number;
+            /** @description 实际发给买家的密钥文本。 */
+            code: string;
+            /** @description 卡面照片的资源库图片主键。 */
+            key_image_id: number;
+            /** @description 小票照片的资源库图片主键；0 表示未配置。 */
+            receipt_image_id: number;
+            /**
+             * @description 库存条目状态。
+             * @enum {string}
+             */
+            status: "unsold" | "reserved" | "sold";
+            /** @description 扣减发货时关联的售出台账主键；未售时为 0。 */
+            sale_record_id: number;
+            /** @description 录入时间（Unix 秒）。 */
+            created_at: number;
+            /** @description 确认发出时间（Unix 秒）；未确认售出时为 0。 */
+            sold_at: number;
+        };
+        PairedItemMutationRequest: {
+            /** @description 密钥文本；去除首尾空白后不能为空，同组内重复密钥会被拒绝。 */
+            code: string;
+            /** @description 卡面照片的资源库图片主键，必填。 */
+            key_image_id: number;
+            /** @description 小票照片的资源库图片主键；0 或省略表示未配置。 */
+            receipt_image_id?: number;
+        };
+        PairedItemImagesRequest: {
+            /** @description 卡面照片的新资源库图片主键。 */
+            key_image_id: number;
+            /** @description 小票照片的新资源库图片主键；0 表示清除小票照片。 */
+            receipt_image_id?: number;
         };
         CardAppendRequest: {
             content: string;
@@ -4089,7 +4172,7 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            type: "api" | "text" | "data" | "image";
+            type: "api" | "text" | "data" | "image" | "paired";
             api_config?: components["schemas"]["APICardConfigResponse"] | null;
             text_content: string;
             data_content: string;
@@ -9863,6 +9946,322 @@ export interface operations {
             };
             /** @description 统一错误响应 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getApiV1CardsBycard_idPairedItems: {
+        parameters: {
+            query?: {
+                status?: "unsold" | "reserved" | "sold";
+            };
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedItemResponse"][];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postApiV1CardsBycard_idPairedItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairedItemMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationIDResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 密钥重复或库存状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putApiV1CardsBycard_idPairedItemsByitem_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairedItemImagesRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 条目已发出或待核对 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteApiV1CardsBycard_idPairedItemsByitem_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 统一错误响应 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 条目已发出或待核对 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

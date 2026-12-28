@@ -2959,6 +2959,254 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/cards/{card_id}/paired-items":
+    get:
+      operationId: getApiV1CardsBycard_idPairedItems
+      summary: getApiV1CardsBycard_idPairedItems
+      description: 读取“卡密+照片”（paired）类型卡密组的库存条目，按录入顺序返回；status 查询参数可按 unsold/reserved/sold 过滤，无条目时返回空数组。
+      parameters:
+          - name: card_id
+            in: path
+            required: true
+            schema:
+              type: string
+          - name: status
+            in: query
+            required: false
+            schema:
+              type: string
+              enum: [unsold, reserved, sold]
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PairedItemResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: postApiV1CardsBycard_idPairedItems
+      summary: postApiV1CardsBycard_idPairedItems
+      description: 录入一条未售的“卡密+照片”库存条目；卡面照片必填、小票照片可选，同组内重复密钥返回 409。
+      parameters:
+          - name: card_id
+            in: path
+            required: true
+            schema:
+              type: string
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairedItemMutationRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MutationIDResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 密钥重复或库存状态冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  "/api/v1/cards/{card_id}/paired-items/{item_id}":
+    put:
+      operationId: putApiV1CardsBycard_idPairedItemsByitem_id
+      summary: putApiV1CardsBycard_idPairedItemsByitem_id
+      description: 替换一条未售库存条目的卡面照片与小票照片；密钥文本不可修改。条目已发出或待核对时返回 409。
+      parameters:
+          - name: card_id
+            in: path
+            required: true
+            schema:
+              type: string
+          - name: item_id
+            in: path
+            required: true
+            schema:
+              type: string
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairedItemImagesRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 条目已发出或待核对
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: deleteApiV1CardsBycard_idPairedItemsByitem_id
+      summary: deleteApiV1CardsBycard_idPairedItemsByitem_id
+      description: 删除一条未售库存条目，不影响售出记录；仅限登录会话与 cards:manage 令牌。条目已发出或待核对时返回 409。
+      parameters:
+          - name: card_id
+            in: path
+            required: true
+            schema:
+              type: string
+          - name: item_id
+            in: path
+            required: true
+            schema:
+              type: string
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResponse'
+        '400':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 条目已发出或待核对
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 统一错误响应
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   "/api/v1/cards/{card_id}/remove-data":
     post:
       operationId: postApiV1CardsBycard_idRemoveData
@@ -11652,7 +11900,7 @@ components:
       type: object
       properties:
         name: {type: string}
-        type: {type: string, enum: [api, text, data, image]}
+        type: {type: string, enum: [api, text, data, image, paired]}
         api_config:
           oneOf:
             - $ref: '#/components/schemas/APICardConfigMutation'
@@ -11671,6 +11919,32 @@ components:
         spec_name: {type: string}
         spec_value: {type: string}
         unit_cost: {type: string, description: 单位成本（元，0 到 10000000、最多两位小数）；空字符串表示 0，省略时更新保留原值、创建为 0。只计入 data 与 API 卡密的售出成本。}
+    PairedItemResponse:
+      type: object
+      required: [id, card_id, code, key_image_id, receipt_image_id, status, sale_record_id, created_at, sold_at]
+      properties:
+        id: {type: integer}
+        card_id: {type: integer}
+        code: {type: string, description: 实际发给买家的密钥文本。}
+        key_image_id: {type: integer, description: 卡面照片的资源库图片主键。}
+        receipt_image_id: {type: integer, description: 小票照片的资源库图片主键；0 表示未配置。}
+        status: {type: string, enum: [unsold, reserved, sold], description: 库存条目状态。}
+        sale_record_id: {type: integer, description: 扣减发货时关联的售出台账主键；未售时为 0。}
+        created_at: {type: integer, description: 录入时间（Unix 秒）。}
+        sold_at: {type: integer, description: 确认发出时间（Unix 秒）；未确认售出时为 0。}
+    PairedItemMutationRequest:
+      type: object
+      required: [code, key_image_id]
+      properties:
+        code: {type: string, description: 密钥文本；去除首尾空白后不能为空，同组内重复密钥会被拒绝。}
+        key_image_id: {type: integer, minimum: 1, description: 卡面照片的资源库图片主键，必填。}
+        receipt_image_id: {type: integer, minimum: 0, description: 小票照片的资源库图片主键；0 或省略表示未配置。}
+    PairedItemImagesRequest:
+      type: object
+      required: [key_image_id]
+      properties:
+        key_image_id: {type: integer, minimum: 1, description: 卡面照片的新资源库图片主键。}
+        receipt_image_id: {type: integer, minimum: 0, description: 小票照片的新资源库图片主键；0 表示清除小票照片。}
     CardAppendRequest:
       type: object
       required: [content]
@@ -11882,7 +12156,7 @@ components:
       properties:
         id: {type: integer}
         name: {type: string}
-        type: {type: string, enum: [api, text, data, image]}
+        type: {type: string, enum: [api, text, data, image, paired]}
         api_config:
           allOf:
             - $ref: '#/components/schemas/APICardConfigResponse'

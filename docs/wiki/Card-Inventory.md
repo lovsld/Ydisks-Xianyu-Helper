@@ -13,6 +13,7 @@
 | Text | Fixed instructions, links, or text | The same content is sent on every delivery. |
 | Batch inventory | Redemption codes, serial numbers, or account credentials | Enter one value per line; values are consumed one by one. |
 | Image | A fixed image resource | Pick an image from the image library in the [Resource Library](Resource-Library) (read by the server at delivery), or enter an accessible external image URL (downloaded temporarily and uploaded to Xianyu at delivery); the two are mutually exclusive. |
+| Card + photos (`paired`) | Each code ships with its own proof photos (e.g. gift-card screenshots and purchase receipts) | After creating the group, enter no content here; add items one by one in the Stock Records unsold tab: code text + key photo (required) + receipt photo (optional), both picked or uploaded in the [Resource Library](Resource-Library). See "Card + photo stock items" below. |
 | API (shown as "API 接口") | Dynamic code retrieval from an external system | Enter the API URL, method (GET/POST), timeout (1-60 seconds, default 10), headers, query parameters, body and optional response extraction path. |
 
 4. Optionally set delivery delay from 0 to 3600 seconds; `0` means send immediately.
@@ -28,6 +29,19 @@
 ## Batch-create card groups
 
 In the import dialog switch to "Batch create card groups" and upload an `.xlsx`, `.csv` or `.tsv` table: one group per row with headers `名称,类型,内容,描述,启用,延迟秒,多规格,规格名,规格值` (Chinese headers exactly as shown; download the template first). Type is `text`, `data` or `image`; for `data` the content holds one card per line (wrap multi-line CSV cells in quotes); an empty enabled column means enabled and an empty delay column means 0 (range 0-3600). At most 200 rows per upload and the file must not exceed 6 MiB. Check the success and failed rows afterwards; fix failed rows and retry without re-importing rows that already succeeded. The card group ID needed by bulk-listing tables can be copied from the card list.
+
+## Card + photo stock items
+
+The `paired` card type stores stock as individually entered items: every code is bound to one key photo (required) and one receipt photo (optional), both taken from the local resource library. It fits businesses that must show proof screenshots to buyers, such as reselling physical gift cards.
+
+- **Adding items**: In the card list open the group's Stock Records; in the unsold tab enter the code text, pick both photos and submit. A duplicate code in the same group is rejected regardless of sold status; line breaks inside a code are replaced with spaces.
+- **Delivery order**: After payment, the automation rule sends code text → key photo → receipt photo per item; buying several quantities consumes several items through "copies per unit", each with its own photos. The group delay and the rule's delay override still apply.
+- **Editing and deleting**: Only unsold items can change photos or be deleted; items already delivered or pending review are refused by a server-side guard so delivered content cannot be tampered with.
+- **Ledger**: Every delivered code writes a sale record with the same statuses as batch inventory (`reserved` pending review, `sold` confirmed); records keep the code text, order and cost snapshot, while photo bindings are only visible on unsold items — verify delivered items in the sold tab by order number. Unit cost applies to `paired` groups and sales statistics compute margin from the cost captured at delivery.
+- **Empty stock**: With no unsold item the delivery run fails directly into "needs manual handling"; nothing is sent empty and no other code is consumed. Restock, then resolve the run from its timeline in the exception area, or disable the rule.
+- **Failure compensation**: When the code text is definitely not sent, the item returns to unsold stock and the run is safely retried; when the text was sent but a photo fails, the run is quarantined as "uncertain result" for manual review, preventing a retry from delivering a second code to the same buyer.
+- **Limits**: Excel/CSV batch import and batch group creation do not support `paired` (photos cannot travel in a table) — enter items in the admin UI only; delivery-template `cards.` variables also cannot bind a `paired` group because template variables render a single text content.
+- **API**: Item reads and writes use `/api/v1/cards/{card_id}/paired-items` (list, add) and `/api/v1/cards/{card_id}/paired-items/{item_id}` (update photos, delete); access tokens need `cards:read` / `cards:manage` scopes.
 
 ## API cards
 

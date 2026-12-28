@@ -67,6 +67,8 @@ vi.mock('../components/CardStockDialog', /* stockDialogMockFactory 用可观察�
   ),
 }));
 
+import { CardCreateDialog } from '../components/CardCreateDialog';
+import { CardStockDialog } from '../components/CardStockDialog';
 import CardList from './CardList';
 
 // cardFixture 表示卡密页面中的 data 类型库存。
@@ -111,7 +113,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('筛选卡密并打开批量导入入口', /* 当前回调验证卡密列表筛选和批量操作转发。 */ () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     expect(screen.getByText('显示 2 / 2 组')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('按卡密类型筛选'), { target: { value: 'data' } });
     expect(screen.getByText('显示 1 / 2 组')).toBeTruthy();
@@ -121,26 +123,35 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
     expect(cardListMocks.openBatchModal).toHaveBeenCalledTimes(1);
   });
 
-  test('data 卡展示未售与已售数量，并只为 data/API 卡提供库存记录入口', /* 当前回调验证库存列文案和弹窗开关。 */ () => {
+  test('data 卡展示未售与已售数量，并为 data/API/卡密+照片 卡提供库存记录入口', /* 当前回调验证库存列文案和弹窗开关。 */ async () => {
     cardListMocks.cards = [{ ...cardFixture, sold_count: 3 }, textCardFixture, { id: 9, name: '接口卡', type: 'api', enabled: true, sold_count: 1,
-      api_config: { url: 'https://example.com/claim', method: 'GET', content_type: 'application/json', timeout_seconds: 10, retry_enabled: false, headers_configured: false, params_configured: false, ready: true } }];
-    render(<CardList />);
+      api_config: { url: 'https://example.com/claim', method: 'GET', content_type: 'application/json', timeout_seconds: 10, retry_enabled: false, headers_configured: false, params_configured: false, ready: true } },
+      { id: 8, name: '配对卡', type: 'paired', enabled: true, sold_count: 2 }];
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     expect(screen.getByText('未售 2 条 · 已售 3 条')).toBeTruthy();
+    // 卡密+照片组的库存摘要只展示台账已售数量。
+    expect(screen.getByText('已售 2 条')).toBeTruthy();
     expect(screen.queryByLabelText('查看卡密 文案二 库存记录')).toBeNull();
 
+    // 库存弹窗经 Suspense 懒加载，断言必须等待异步分片。
     fireEvent.click(screen.getByLabelText('查看卡密 库存一 库存记录'));
-    expect(screen.getByRole('dialog', { name: '库存记录替身' }).textContent).toContain('1:库存一');
+    expect((await screen.findByRole('dialog', { name: '库存记录替身' })).textContent).toContain('1:库存一');
     fireEvent.click(screen.getByText('写入替身'));
     expect(cardListMocks.loadCards).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('关闭替身'));
-    expect(screen.queryByRole('dialog', { name: '库存记录替身' })).toBeNull();
+    await waitFor(/* closeUnsoldAssertion 等待未售弹窗关闭。 */ () => expect(screen.queryByRole('dialog', { name: '库存记录替身' })).toBeNull());
 
     fireEvent.click(screen.getByLabelText('查看卡密 接口卡 库存记录'));
-    expect(screen.getByRole('dialog', { name: '库存记录替身' }).textContent).toContain('9:接口卡');
+    expect((await screen.findByRole('dialog', { name: '库存记录替身' })).textContent).toContain('9:接口卡');
+    fireEvent.click(screen.getByText('关闭替身'));
+    await waitFor(/* closeApiAssertion 等待接口卡弹窗关闭。 */ () => expect(screen.queryByRole('dialog', { name: '库存记录替身' })).toBeNull());
+
+    fireEvent.click(screen.getByLabelText('查看卡密 配对卡 库存记录'));
+    expect((await screen.findByRole('dialog', { name: '库存记录替身' })).textContent).toContain('8:配对卡');
   });
 
   test('新增和编辑卡密会映射表单字段并刷新库存', /* 当前回调验证卡密新增与编辑页面行为。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByText('添加新卡密'));
     fireEvent.change(screen.getByPlaceholderText('例如：VIP会员卡密'), { target: { value: '新文案' } });
     fireEvent.click(screen.getByRole('button', { name: '文本' }));
@@ -157,7 +168,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('API 卡密使用三段请求编辑器并支持切换正文类型', /* 当前回调验证 API 地址、Headers、Params、Body 和 Content-Type 控件。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByText('添加新卡密'));
     fireEvent.click(screen.getByRole('button', { name: 'API 接口' }));
     await screen.findByRole('heading', { name: 'API 请求配置' });
@@ -173,7 +184,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('cURL 导入会填充新增 API 卡密的所有受支持请求字段', /* 当前回调等待受控编辑器完成批量状态写回后验证新增表单。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByText('添加新卡密'));
     fireEvent.click(screen.getByRole('button', { name: 'API 接口' }));
     fireEvent.change(screen.getByLabelText('cURL 命令'), { target: { value: "curl -X POST 'https://api.example.com/code?shop=main' -H 'Authorization: Bearer sample-token' -H 'Content-Type: application/json' -d '{\"order_id\":\"{order_id}\"}'" } });
@@ -187,17 +198,37 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('新增卡密类型单行排列且 API 测试展示远端诊断', /* 当前回调验证类型顺序和 API 测试结果可见。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByText('添加新卡密'));
-    // typeButtons 保存新增弹窗中按显示顺序排列的四种卡密类型按钮。
-    const typeButtons = ['批量库存', '文本', '图片', 'API 接口'].map(/* typeButtonMapper 查找当前类型按钮。 */ typeName => screen.getByRole('button', { name: typeName }));
-    expect(typeButtons.map(/* typeNameMapper 读取当前类型按钮名称。 */ button => button.textContent?.trim())).toEqual(['批量库存', '文本', '图片', 'API 接口']);
-    fireEvent.click(typeButtons[3]);
+    // typeButtons 保存新增弹窗中按显示顺序排列的五种卡密类型按钮。
+    const typeButtons = ['批量库存', '文本', '图片', '卡密+照片', 'API 接口'].map(/* typeButtonMapper 查找当前类型按钮。 */ typeName => screen.getByRole('button', { name: typeName }));
+    expect(typeButtons.map(/* typeNameMapper 读取当前类型按钮名称。 */ button => button.textContent?.trim())).toEqual(['批量库存', '文本', '图片', '卡密+照片', 'API 接口']);
+    fireEvent.click(typeButtons[4]);
     await screen.findByRole('heading', { name: 'API 请求配置' });
     fireEvent.click(screen.getByRole('button', { name: '测试请求' }));
     await waitFor(/* testResultAssertion 等待 API 测试结果展示。 */ () => expect(screen.getByText('HTTP 状态：200')).toBeTruthy());
     expect(screen.getByText('响应字段：data、message')).toBeTruthy();
     expect(screen.getByText('提取结果：TEST-CODE')).toBeTruthy();
+  });
+
+  test('卡密+照片类型创建时不要求内容并展示库存录入指引', /* 当前回调验证 paired 类型的创建表单行为。 */ async () => {
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
+    fireEvent.click(screen.getByText('添加新卡密'));
+    fireEvent.click(screen.getByRole('button', { name: '卡密+照片' }));
+    // 指引提示创建后在库存记录中逐条录入密钥与照片。
+    expect(await screen.findByText('卡密+照片：每条密钥附带卡面照片与小票照片')).toBeTruthy();
+    // paired 类型没有内容输入框，仅填写名称即可提交。
+    expect(screen.queryByPlaceholderText('请输入每次发货时发送的固定文字')).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('例如：VIP会员卡密'), { target: { value: ' 配对组 ' } });
+    fireEvent.click(screen.getByText('添加卡密'));
+    await waitFor(() => expect(cardListMocks.createCard).toHaveBeenCalledTimes(1));
+    // payload 携带规范化名称与 paired 类型，且不包含任何内容字段。
+    const payload = cardListMocks.createCard.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload).toMatchObject({ name: '配对组', type: 'paired' });
+    expect(payload).not.toHaveProperty('text_content');
+    expect(payload).not.toHaveProperty('data_content');
+    expect(payload).not.toHaveProperty('image_url');
+    expect(payload).not.toHaveProperty('library_image_id');
   });
 
   test('API 测试外部失败且缺少响应字段时仍展示诊断', /* 当前回调验证旧服务端返回 null 字段时页面不崩溃。 */ async () => {
@@ -208,7 +239,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
       response_fields: null,
       response_preview: '{"error":{"message":"Invalid URL (GET /v1)"}}',
     } as never);
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByText('添加新卡密'));
     fireEvent.click(screen.getByRole('button', { name: 'API 接口' }));
     await screen.findByRole('heading', { name: 'API 请求配置' });
@@ -220,7 +251,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
 
   test('编辑已保存 API 卡密完整回显，密钥默认隐藏且测试与保存共用草稿', /* editorRegression 覆盖截图中的重新打开后测试失败路径。 */ async () => {
     cardListMocks.cards = [{ id: 3, name: '积分卡', type: 'api', enabled: true }];
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByTitle('编辑'));
     await waitFor(/* waitEditor 等待完整模板载入。 */ () => expect(screen.getByDisplayValue('{idempotency_key}')).toBeTruthy());
     // secret 是默认遮罩的完整认证字段。
@@ -250,7 +281,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   test('读取失败禁用测试与保存，重试恢复且关闭会取消测试', /* editorFailure 验证错误恢复和弹窗生命周期。 */ async () => {
     cardListMocks.cards = [{ id: 3, name: '积分卡', type: 'api', enabled: true }];
     cardListMocks.getCardAPIEditor.mockRejectedValueOnce(new Error('内部错误不得回显'));
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByTitle('编辑'));
     await waitFor(/* waitFailure 等待安全错误提示。 */ () => expect(screen.getByRole('alert')).toBeTruthy());
     expect((screen.getByText('保存更改') as HTMLButtonElement).disabled).toBe(true);
@@ -270,7 +301,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('多选后可批量删除，横幅可收起为小入口', /* 验证批量操作条与网盘助手入口的页面接线。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     expect(screen.queryByRole('toolbar')).toBeNull();
     fireEvent.click(screen.getByLabelText('选择卡密 库存一'));
     expect(screen.getByRole('toolbar').textContent).toContain('已选 1 组');
@@ -288,7 +319,7 @@ describe('CardList 页面组合行为', /* 当前回调验证卡密筛选、批�
   });
 
   test('启停、复制和删除按钮调用对应页面动作', /* 当前回调验证卡密行级动作边界。 */ async () => {
-    render(<CardList />);
+    render(<CardList cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />);
     fireEvent.click(screen.getByRole('button', { name: '切换卡密 库存一 状态' }));
     await waitFor(/* toggleAssertion 等待卡密启停请求完成。 */ () => expect(cardListMocks.updateCard).toHaveBeenCalledWith(1, expect.objectContaining({ enabled: false })));
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });

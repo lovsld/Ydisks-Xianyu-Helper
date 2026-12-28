@@ -293,26 +293,35 @@ func (c *Cards) RecordAPISale(ctx context.Context, cardID int64, meta CardSaleMe
 }
 
 // MarkSaleRecordsSold 把指定的 reserved 台账确认为已售；已是 sold 或不存在的标识被忽略，因此可安全重复调用。
+// 台账确认成功后，关联的“卡密+照片”reserved 库存条目在同一调用中同步结算为已售，保持库存与台账状态一致。
 func (c *Cards) MarkSaleRecordsSold(ctx context.Context, ids ...int64) error {
-	// valid 保存大于零的有效台账标识。
-	valid := make([]any, 0, len(ids)+2)
-	valid = append(valid, SaleStatusSold, time.Now().UTC().Unix())
+	// validIds 保存大于零的有效台账标识，同时用于台账更新与关联库存条目结算。
+	validIds := make([]int64, 0, len(ids))
 	// placeholders 保存 IN 子句占位符。
 	placeholders := make([]string, 0, len(ids))
 	for /* id 是调用方传入的台账标识 */ _, id := range ids {
 		if id > 0 {
-			valid = append(valid, id)
+			validIds = append(validIds, id)
 			placeholders = append(placeholders, "?")
 		}
 	}
 	if len(placeholders) == 0 {
 		return nil
 	}
-	valid = append(valid, SaleStatusReserved)
+	// args 保存与占位符顺序一致的参数：sold 状态、结算时间、台账标识列表和 reserved 守卫。
+	args := make([]any, 0, len(validIds)+3)
+	args = append(args, SaleStatusSold, time.Now().UTC().Unix())
+	for /* id 是当前待结算的台账标识 */ _, id := range validIds {
+		args = append(args, id)
+	}
+	args = append(args, SaleStatusReserved)
 	// err 保存批量确认售出的更新错误。
-	_, err := c.DB.ExecContext(ctx,
-		`UPDATE card_sale_records SET status=?,sold_at=? WHERE id IN (`+strings.Join(placeholders, ",")+`) AND status=?`, valid...)
-	return err
+	if _, err := c.DB.ExecContext(ctx,
+		`UPDATE card_sale_records SET status=?,sold_at=? WHERE id IN (`+strings.Join(placeholders, ",")+`) AND status=?`, args...); err != nil {
+		return err
+	}
+	// settleErr 保存“卡密+照片”关联条目结算错误；台账更新失败时不会执行到这里。
+	return c.SettlePairedItemsForSaleRecords(ctx, c.DB, validIds...)
 }
 
 // ListSaleRecords 按 query 分页读取售出台账，所有查询必须带 UserID。
@@ -471,6 +480,13 @@ func finishRunTail(ctx context.Context, tx *sql.Tx, res sql.Result, status strin
 		if _, settleErr := tx.ExecContext(ctx, `UPDATE card_sale_records SET status=?,sold_at=? WHERE run_id=? AND status=?`,
 			SaleStatusSold, time.Now().UTC().Unix(), runID, SaleStatusReserved); settleErr != nil {
 			return settleErr
+		}
+		// pairedSettleErr 保存本次运行关联“卡密+照片”库存条目的结算错误；台账已先转为 sold，子查询据此找到条目，
+		// 条目侧 reserved 守卫保证已结算或不属于本运行的条目被忽略，失败时整个终态事务回滚。
+		if _, pairedSettleErr := tx.ExecContext(ctx,
+			`UPDATE card_paired_items SET status=?,sold_at=? WHERE status=? AND sale_record_id IN (SELECT id FROM card_sale_records WHERE run_id=? AND status=?)`,
+			SaleStatusSold, time.Now().UTC().Unix(), PairedStatusReserved, runID, SaleStatusSold); pairedSettleErr != nil {
+			return pairedSettleErr
 		}
 	}
 	return tx.Commit()

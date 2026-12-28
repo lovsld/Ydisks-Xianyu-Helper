@@ -25,8 +25,8 @@ export const emptyAddForm = (): AddCardForm => ({
   unit_cost: '',
 });
 
-// costApplies 判断卡密类型是否会写入售出台账从而计入成本：只有 data 与 API 卡密。
-export const costApplies = (type: Card['type'] | undefined): boolean => type === 'data' || type === 'api';
+// costApplies 判断卡密类型是否会写入售出台账从而计入成本：data、API 与卡密+照片卡密。
+export const costApplies = (type: Card['type'] | undefined): boolean => type === 'data' || type === 'api' || type === 'paired';
 
 // validateUnitCost 校验成本单价输入；空字符串表示 0，合法返回空串，否则返回可直接展示的原因。
 export const validateUnitCost = (value: string): string => {
@@ -40,7 +40,8 @@ export const validateUnitCost = (value: string): string => {
 // validateAddForm 校验新增卡密表单；返回空串表示通过，否则返回可直接展示的原因。
 export const validateAddForm = (form: AddCardForm): string => {
   if (!form.name.trim()) return '请输入卡密名称';
-  if (!form.content.trim() && !(form.type === 'image' && form.library_image_id > 0)) {
+  // 卡密+照片组的库存在创建后通过库存记录逐条录入，创建时不要求内容。
+  if (form.type !== 'paired' && !form.content.trim() && !(form.type === 'image' && form.library_image_id > 0)) {
     return form.type === 'api' ? '请输入 API 地址' : '请输入卡密内容';
   }
   if (costApplies(form.type)) return validateUnitCost(form.unit_cost);
@@ -63,6 +64,7 @@ export const buildCreatePayload = (form: AddCardForm): CardMutation => {
     payload.image_url = form.library_image_id ? '' : form.content.trim();
     payload.library_image_id = form.library_image_id;
   }
+  // paired 类型不提交任何内容字段；密钥与照片条目在创建后通过库存记录接口录入。
   if (form.type === 'api') payload.api_config = apiConfigFromAddForm(form);
   if (costApplies(form.type) && form.unit_cost.trim()) payload.unit_cost = form.unit_cost.trim();
   return payload;

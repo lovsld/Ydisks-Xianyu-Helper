@@ -29,6 +29,12 @@ describe('规则页新建卡密回填判断', /* 纯函数：可用性与补丁�
     const image: Card = { id: 4, name: '图', type: 'image', enabled: true };
     expect(canUseCreatedCard(image)).toBe(true);
     expect(canUseCreatedCard(image, 'main')).toBe(false);
+    // paired 是卡密+照片卡密：可直接作为发货内容，但模板变量只渲染单一文本，不能绑定。
+    const paired: Card = { id: 5, name: '配对', type: 'paired', enabled: true };
+    expect(canUseCreatedCard(paired)).toBe(true);
+    expect(canUseCreatedCard(paired, 'main')).toBe(false);
+    // 停用的卡密+照片卡密同样不可用。
+    expect(canUseCreatedCard({ id: 6, name: '停用配对', type: 'paired', enabled: false })).toBe(false);
   });
 
   test('variantPatchForCreatedCard 回填库存或指定变量绑定', /* 两种补丁。 */ () => {

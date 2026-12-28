@@ -62,6 +62,10 @@ const ReviewGiftSection = lazy(/* 补发评价赠品区块随订单详情按需�
 const SalesStats = lazy(/* SalesStats 页面按路由激活时加载。 */ () => import('../features/sales/pages/SalesStats'));
 // CardList 是按需加载的卡密页面，避免首屏载入卡密批量处理代码。
 const CardList = lazy(/* CardList 页面按路由激活时加载。 */ () => import('../features/cards/pages/CardList'));
+// PairedStockPanel 是“卡密+照片”库存条目面板，随卡密页按需加载，保持卡密主分片在预算内。
+const PairedStockPanel = lazy(/* 库存条目面板随卡密库存弹窗按需加载。 */ () => import('../features/cards/components/PairedStockPanel').then(/* module 提供库存条目面板的具名导出。 */ module => ({ default: module.PairedStockPanel })));
+// CardStockDialog 是库存记录弹窗，随卡密页按需加载（含补录、成本修正与未售面板），保持卡密主分片在预算内。
+const CardStockDialog = lazy(/* 库存记录弹窗分片在首次打开时加载。 */ () => import('../features/cards/components/CardStockDialog').then(/* module 提供库存记录弹窗的具名导出。 */ module => ({ default: module.CardStockDialog })));
 // ItemList 是按需加载的商品页面，避免首屏载入商品发布编辑器代码。
 const ItemList = lazy(/* ItemList 页面按路由激活时加载。 */ () => import('../features/items/pages/ItemList'));
 // PublishSpecsEditor 在商品页面中按需加载，保持规格编辑器与商品主分片解耦。
@@ -176,7 +180,7 @@ export const AppContent: React.FC<AppContentProps> = ({
       case 'chat': return <Chat libraryImageChooser={LibraryImageChooser} initialChatLink={chatDeepLink} />;
       case 'orders': return <OrderList ownershipReviewSection={OwnershipReviewSection} reviewGiftSection={ReviewGiftSection} />;
       case 'sales': return <SalesStats />;
-      case 'cards': return <CardList libraryImageChooser={LibraryImageChooser} />;
+      case 'cards': return <CardList libraryImageChooser={LibraryImageChooser} pairedStockPanel={PairedStockPanel} cardCreateDialog={CardCreateDialog} cardStockDialog={CardStockDialog} />;
       case 'items': return <ItemList onConfigureDelivery={handleConfigureDelivery} onOpenLibrary={onNavigateToLibrary} itemTable={ItemTable} itemGroupToolbar={ItemGroupToolbar} addToGroupDialog={AddToGroupDialog} publishSpecsEditor={PublishSpecsEditor} publishImagesEditor={PublishImagesEditor} itemAISettingsModal={ItemAISettingsModal} itemStockModal={ItemStockModal} libraryImagePicker={LibraryImagePicker} itemExportButton={ItemExportButton} />;
       case 'rules': return <Rules
         initialDeliveryTarget={deliveryRuleTarget}

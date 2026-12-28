@@ -287,5 +287,5 @@ export const variantPatchForCreatedCard = (variant: ShippingVariant, cardId: num
   return { template_bindings: (variant.template_bindings || []).map(/* binding 是当前规格已有的变量绑定。 */ binding => binding.variable_key === variableKey ? { ...binding, card_id: cardId } : binding) };
 };
 
-// canUseCreatedCard 判断新建的卡密能否被发起位置使用：必须已启用且（API 卡密）配置就绪；模板变量绑定不支持图片卡密。
-export const canUseCreatedCard = (card: Card | undefined, variableKey?: string): boolean => !!card && isDeliveryCardReady(card) && (variableKey === undefined || card.type !== 'image');
+// canUseCreatedCard 判断新建的卡密能否被发起位置使用：必须已启用且（API 卡密）配置就绪；模板变量绑定不支持图片与卡密+照片卡密。
+export const canUseCreatedCard = (card: Card | undefined, variableKey?: string): boolean => !!card && isDeliveryCardReady(card) && (variableKey === undefined || (card.type !== 'image' && card.type !== 'paired'));

@@ -1,4 +1,4 @@
-import { CreditCard, FileText, Globe, Image as ImageIcon, Plus, X } from 'lucide-react';
+import { CreditCard, FileText, Globe, Image as ImageIcon, ImagePlus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ImageSourceField } from '../../../../shared/ui/ImageSourceField';
@@ -11,11 +11,12 @@ import { APIRequestBuilder } from './APIRequestBuilder';
 import { DriveLinkHint } from './DriveLinkHint';
 import { RefundAPIEditor } from './RefundAPIEditor';
 
-// typeOptions 是新增弹窗按显示顺序排列的四种卡密类型及其图标。
+// typeOptions 是新增弹窗按显示顺序排列的五种卡密类型及其图标。
 const typeOptions = [
   { type: 'data', label: '批量库存', Icon: CreditCard },
   { type: 'text', label: '文本', Icon: FileText },
   { type: 'image', label: '图片', Icon: ImageIcon },
+  { type: 'paired', label: '卡密+照片', Icon: ImagePlus },
   { type: 'api', label: 'API 接口', Icon: Globe },
 ] as const;
 
@@ -79,7 +80,7 @@ export const CardCreateDialog = ({ onClose, onCreated, libraryImageChooser }: Ca
 
             <div className="space-y-2">
               <label className="block text-sm font-bold text-gray-700 mb-2">类型</label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {typeOptions.map(/* option 渲染一个类型按钮。 */ ({ type, label, Icon }) => (
                   <button key={type} type="button" onClick={/* 切换到该类型。 */ () => switchType(type)}
                     className={`p-3 rounded-xl font-bold transition-all ${form.type === type ? 'bg-brand text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
@@ -90,7 +91,14 @@ export const CardCreateDialog = ({ onClose, onCreated, libraryImageChooser }: Ca
               </div>
             </div>
 
-            {form.type !== 'api' && <div className="space-y-2">
+            {form.type === 'paired' && (
+              <div className="space-y-2 rounded-xl border border-teal-100 bg-teal-50 p-4">
+                <p className="text-sm font-bold text-teal-800">卡密+照片：每条密钥附带卡面照片与小票照片</p>
+                <p className="text-xs text-teal-700">创建后在卡密列表的「库存记录」中逐条录入：补货时填写密钥文本，并从图片库上传或选择匹配的卡面照片（必填）与小票照片（可选）。买家付款后按 密钥文字 → 卡面照片 → 小票照片 顺序自动发送。</p>
+              </div>
+            )}
+
+            {form.type !== 'api' && form.type !== 'paired' && <div className="space-y-2">
               <label className="block text-sm font-bold text-gray-700 mb-2">
                 {form.type === 'data' ? '库存内容（一行一个）' : form.type === 'text' ? '固定回复内容' : '卡密图片'}
               </label>

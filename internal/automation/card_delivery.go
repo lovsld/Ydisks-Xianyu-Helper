@@ -38,6 +38,9 @@ func (e *automationActionExecutor) sendCardWithProof(ctx context.Context, task T
 	if card.Type == "data" {
 		return e.sendDataCardWithProof(ctx, task, card, count)
 	}
+	if card.Type == "paired" {
+		return e.sendPairedCardWithProof(ctx, task, card, count)
+	}
 	if card.Type == "api" {
 		return e.sendAPICardWithProof(ctx, task, action, card, count)
 	}
@@ -221,6 +224,96 @@ func (e *automationActionExecutor) sendDataCardWithProof(ctx context.Context, ta
 		sent++
 	}
 	return actionExecutionResult{sent: sent, proof: proof}, nil
+}
+
+// sendPairedCardWithProof 发送“卡密+照片”卡密组：每个发送单位按录入顺序扣减一条未售库存条目，
+// 依次发送 密钥文字 → 卡面照片 → 小票照片（可选），并收集确认发货所需的投递凭证。
+// 密钥文字确定未发送时条目回补库存、运行可安全重试；密钥文字已发出后的任何图片失败都按结果不确定
+// 转人工核对，防止重试再次扣减条目造成同码重复发送。
+func (e *automationActionExecutor) sendPairedCardWithProof(ctx context.Context, task Task, card *db.CardFull, count int) (actionExecutionResult, error) {
+	// sent 是已完成本条目全部消息发送的发送单位数量。
+	sent := 0
+	// proof 保存本动作已成功发送的发货凭证。
+	proof := shipmentDeliveryProof{expectedUnits: count}
+	for /* unit 是当前发送单位序号，从 1 开始 */ unit := 1; unit <= count; unit++ {
+		// executionErr 阻止失权运行继续扣减下一条密钥，已发送的 proof 必须随错误返回。
+		if executionErr := checkRunExecution(ctx); executionErr != nil {
+			return actionExecutionResult{sent: sent, proof: proof}, executionErr
+		}
+		// unlock 释放当前卡密组的并发消费锁；锁只覆盖本地库存操作。
+		unlock := e.lockCard(card.ID)
+		// item、recordID、reserveErr 分别是扣出的库存条目、reserved 台账标识和扣减错误。
+		item, recordID, reserveErr := e.store.Cards.ReservePairedItem(ctx, card.ID, e.saleMeta(ctx, task))
+		unlock()
+		if reserveErr != nil {
+			return actionExecutionResult{sent: sent, proof: proof}, reserveErr
+		}
+		// renderedContent 是实际发送给买家的密钥文字，也作为确认发货凭证提交。
+		renderedContent := renderTemplate(item.Code, task)
+		// unitTradeText 是包含当前单位在内的累计文本凭证，当前单位失败时用它构造人工核对凭证。
+		unitTradeText := appendTradeText(proof.tradeText, renderedContent)
+		// messages 按发送顺序保存当前条目已确认发出的消息凭证，重发时必须复用而不得再次扣减库存。
+		messages := make([]db.AutomationDeliveryMessage, 0, 3)
+		// sendErr 保存密钥文字的发送错误。
+		sendErr := e.sendText(ctx, task, renderedContent)
+		if sendErr != nil {
+			if errors.Is(sendErr, ErrMessageNotSent) {
+				// restoreErr 保存条目回补错误；回补失败时锁定已消费状态，防止人工补发再次取卡造成重复发送。
+				restoreErr := e.releasePairedItem(ctx, card.ID, item.ID, recordID)
+				if restoreErr != nil {
+					proof.refillPending = true
+					return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
+						expectedUnits: count, unknownUnits: 1, tradeText: renderedContent,
+						messages: []db.AutomationDeliveryMessage{{Kind: "text", Content: renderedContent}},
+					}}, uncertainAction(errors.Join(sendErr, fmt.Errorf("恢复未发送卡密+照片库存: %w", restoreErr)))
+				}
+				return actionExecutionResult{sent: sent, proof: proof}, sendErr
+			}
+			// 发送结果不确定：保留 reserved 条目与台账，转人工核对。
+			return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
+				expectedUnits: count, unknownUnits: 1, tradeText: renderedContent,
+				messages: []db.AutomationDeliveryMessage{{Kind: "text", Content: renderedContent}},
+			}}, uncertainAction(sendErr)
+		}
+		messages = append(messages, db.AutomationDeliveryMessage{Kind: "text", Content: renderedContent})
+		// keySendErr 保存卡面照片的发送错误；密钥文字已发出，失败一律按不确定处理。
+		if keySendErr := e.sendLibraryImage(ctx, task, item.KeyImageID, card.ID); keySendErr != nil {
+			return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
+				expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText,
+				messages: append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.KeyImageID, 10)}),
+			}}, uncertainAction(keySendErr)
+		}
+		messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.KeyImageID, 10)})
+		// 小票照片为可选配置，未设置时本条目以密钥文字加卡面照片完成。
+		if item.ReceiptImageID > 0 {
+			// receiptSendErr 保存小票照片的发送错误。
+			receiptSendErr := e.sendLibraryImage(ctx, task, item.ReceiptImageID, card.ID)
+			if receiptSendErr != nil {
+				return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
+					expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText,
+					messages: append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.ReceiptImageID, 10)}),
+				}}, uncertainAction(receiptSendErr)
+			}
+			messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.ReceiptImageID, 10)})
+		}
+		// 本条目全部消息发送成功：确认台账与库存条目为已售，并把凭证合并进动作结果。
+		e.markSold(ctx, recordID)
+		sent++
+		proof.preparedUnits++
+		proof.tradeText = unitTradeText
+		proof.messages = append(proof.messages, messages...)
+	}
+	return actionExecutionResult{sent: sent, proof: proof}, nil
+}
+
+// releasePairedItem 把确定未发送的“卡密+照片”库存条目放回未售并删除对应 reserved 台账；
+// 使用不受 ctx 取消影响的短时补偿上下文，避免停机或租约失效时扣出的条目既没发出又回不到库存。
+// 调用方必须不持有该卡密组的锁。
+func (e *automationActionExecutor) releasePairedItem(ctx context.Context, cardID, itemID, recordID int64) error {
+	// releaseCtx、cancel 限制回补的最长写入时间。
+	releaseCtx, cancel := newAutomationRunCompensationContext(ctx)
+	defer cancel()
+	return e.store.Cards.ReleasePairedItem(releaseCtx, cardID, itemID, recordID)
 }
 
 // releaseReservedCard 把确定未发送的卡密放回库存；使用不受 ctx 取消影响的短时补偿上下文，

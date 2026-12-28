@@ -23,8 +23,8 @@ export interface TemplateVariantEditorProps {
 const TemplateVariantEditor: React.FC<TemplateVariantEditorProps> = ({ index, variant, cards, deliveryTemplates, updateVariant, onCreateCard }) => {
   // template 保存当前选择的发货模板。
   const template = deliveryTemplates.find(/* templateCandidate 是待匹配的发货模板。 */ templateCandidate => templateCandidate.id === variant.delivery_template_id);
-  // availableCards 保存模板执行器支持的启用文本、批量或已就绪 API 卡密库存；图片卡券仍不支持嵌入文本模板。
-  const availableCards = cards.filter(/* card 是当前待筛选的卡密库存。 */ card => isDeliveryCardReady(card) && card.type !== 'image');
+  // availableCards 保存模板执行器支持的启用文本、批量或已就绪 API 卡密库存；图片与卡密+照片卡券不支持嵌入文本模板（变量只渲染单一文本内容）。
+  const availableCards = cards.filter(/* card 是当前待筛选的卡密库存。 */ card => isDeliveryCardReady(card) && card.type !== 'image' && card.type !== 'paired');
   // customKeys 保存当前模板要求规则提供的自定义变量键。
   const customKeys = template?.custom_keys || [];
   return (

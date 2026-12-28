@@ -92,7 +92,7 @@ export interface Card {
   /** 卡券组名称。 */
   name: string;
   /** 卡券组类型。 */
-  type: 'api' | 'text' | 'data' | 'image';
+  type: 'api' | 'text' | 'data' | 'image' | 'paired';
   /** 卡券组说明。 */
   description?: string;
   /** 卡券组是否启用。 */

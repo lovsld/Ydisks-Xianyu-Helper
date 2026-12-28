@@ -1,5 +1,5 @@
 import { ClipboardList,Copy,Edit,Package,Plus,Save,Search,SlidersHorizontal,Trash2,Upload,X } from 'lucide-react';
-import React from 'react';
+import React,{ Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Card, testCardAPI } from '../api';
 import { APIRequestBuilder } from '../components/APIRequestBuilder';
@@ -10,9 +10,7 @@ import { emptyRefundDraft } from '../refundDraft';
 import { useCardActions } from '../cardActions';
 import { BatchCardImportModal } from '../components/BatchCardImportModal';
 import { CardBulkBar } from '../components/CardBulkBar';
-import { CardCreateDialog } from '../components/CardCreateDialog';
 import { CardIcon } from '../components/CardIcon';
-import { CardStockDialog } from '../components/CardStockDialog';
 import { DriveAssistantBanner } from '../components/DriveAssistantBanner';
 import { DriveAssistantGuide } from '../../../../shared/driveAssistant/DriveAssistantGuide';
 import { useCardBulkActions } from '../cardBulkActions';
@@ -25,7 +23,7 @@ import { PageHeader } from '../../../../shared/ui/PageHeader';
 import type { CardListProps } from '../types';
 
 // CardList 渲染卡密列表组件。
-const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
+const CardList: React.FC<CardListProps> = ({ libraryImageChooser, pairedStockPanel: PairedStockPanel, cardCreateDialog: InjectedCardCreateDialog, cardStockDialog: InjectedCardStockDialog }) => {
   // { 解构得到当前 Hook 返回的状态和操作函数。
   const { cards, loadCards } = useCardsData();
   // cardActions 集中管理卡密编辑、新增、删除、筛选和模板动作。
@@ -111,6 +109,7 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
                 <option value="text">文本</option>
                 <option value="api">API</option>
                 <option value="image">图片</option>
+                <option value="paired">卡密+照片</option>
               </select>
             </div>
             <div className="relative w-full sm:max-w-sm">
@@ -148,7 +147,11 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
               {filteredCards.map(/* 当前回调处理集合中的单个元素。 */ (card) => {
                 // 计算库存或内容预览
                 let stockInfo = '';
-                if (card.type === 'data' && (card.data_content || card.sold_count)) {
+                if (card.type === 'paired') {
+                  // 卡密+照片组的未售条目在库存记录中管理，列表只展示台账已售数量与成本。
+                  stockInfo = `已售 ${card.sold_count ?? 0} 条`;
+                  if (card.unit_cost && card.unit_cost !== '0.00') stockInfo += ` · 成本 ¥${card.unit_cost}`;
+                } else if (card.type === 'data' && (card.data_content || card.sold_count)) {
                   // lines 文本行列表。
                   const lines = (card.data_content ?? '').split('\n').filter(/* 当前回调处理集合中的单个元素。 */ line => line.trim());
                   stockInfo = `未售 ${lines.length} 条 · 已售 ${card.sold_count ?? 0} 条`;
@@ -189,11 +192,13 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
                         card.type === 'text' ? 'bg-blue-50 text-blue-600' :
                         card.type === 'data' ? 'bg-purple-50 text-purple-600' :
                         card.type === 'api' ? 'bg-blue-50 text-blue-600' :
+                        card.type === 'paired' ? 'bg-teal-50 text-teal-600' :
                         'bg-pink-50 text-pink-600'
                       }`}>
                         {card.type === 'text' ? '文本' :
                          card.type === 'data' ? '批量' :
-                         card.type === 'api' ? 'API' : '图片'}
+                         card.type === 'api' ? 'API' :
+                         card.type === 'paired' ? '卡密+照片' : '图片'}
                       </span>
                     </td>
                     <td className={`col-span-2 min-w-0 lg:table-cell lg:px-5 lg:py-5 ${stockInfo ? '' : 'hidden'}`}>
@@ -227,7 +232,7 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
                     </td>
                     <td className="lg:px-3 lg:py-5">
                       <div className="flex items-center justify-end gap-0.5">
-                        {(card.type === 'data' || card.type === 'api') && (
+                        {(card.type === 'data' || card.type === 'api' || card.type === 'paired') && (
                           <button
                             onClick={/* 打开该卡密组的库存记录弹窗。 */ () => setStockCardId(card.id)}
                             aria-label={`查看卡密 ${card.name} 库存记录`}
@@ -270,8 +275,12 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
 
       {drive.guideOpen && <DriveAssistantGuide onClose={/* 关闭教程弹窗。 */ () => drive.setGuideOpen(false)} />}
 
-      {/* 库存记录弹窗：按卡密组 key 挂载，切换卡密组会重置筛选并取消旧请求 */}
-      {stockCard && <CardStockDialog key={stockCard.id} card={stockCard} onChanged={/* 补录或修正成功后刷新库存与已售数量。 */ () => void loadCards()} onClose={/* 关闭弹窗并丢弃卡密明文。 */ () => setStockCardId(null)} />}
+      {/* 库存记录弹窗：按卡密组 key 挂载，切换卡密组会重置筛选并取消旧请求；弹窗组件由应用壳注入并懒加载。 */}
+      {stockCard && InjectedCardStockDialog && (
+        <Suspense fallback={null}>
+          <InjectedCardStockDialog key={stockCard.id} card={stockCard} libraryImageChooser={libraryImageChooser} pairedStockPanel={PairedStockPanel} onChanged={/* 补录或修正成功后刷新库存与已售数量。 */ () => void loadCards()} onClose={/* 关闭弹窗并丢弃卡密明文。 */ () => setStockCardId(null)} />
+        </Suspense>
+      )}
 
       {/* 编辑卡密弹窗 - 使用 Portal */}
       {showEditModal && selectedCard && createPortal(
@@ -314,6 +323,7 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
                       <option value="data">批量库存</option>
                       <option value="text">固定文字</option>
                       <option value="image">图片</option>
+                      <option value="paired">卡密+照片</option>
                       <option value="api">API 接口</option>
                     </select>
                   </div>
@@ -393,7 +403,15 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
                   </div>
                 )}
 
-                {/* 成本单价：只对 data 与 API 卡密显示 */}
+                {/* 卡密+照片配置：库存在库存记录弹窗中逐条录入 */}
+                {editForm.type === 'paired' && (
+                  <div className="border border-teal-100 rounded-xl p-4 bg-teal-50">
+                    <h3 className="font-bold text-teal-800 mb-2">卡密+照片</h3>
+                    <p className="text-xs text-teal-700">每条密钥附带卡面照片（必填）与小票照片（可选）。请在卡密列表点击「库存记录」，在“未售条目”页签逐条录入密钥并上传或选择照片；发货时按 密钥文字 → 卡面照片 → 小票照片 顺序自动发送。</p>
+                  </div>
+                )}
+
+                {/* 成本单价：只对 data、API 与卡密+照片卡密显示 */}
                 {costApplies(editForm.type) && (
                   <div>
                     <label htmlFor="card-edit-unit-cost" className="block text-sm font-bold text-gray-700 mb-2">成本单价（元，可选）</label>
@@ -476,13 +494,15 @@ const CardList: React.FC<CardListProps> = ({ libraryImageChooser }) => {
         document.body
       )}
 
-      {/* 新增卡密弹窗由 cards feature 组件负责草稿与请求；创建成功后刷新库存并关闭。 */}
-      {showAddModal && (
-        <CardCreateDialog
-          libraryImageChooser={libraryImageChooser}
-          onClose={/* 关闭新增弹窗。 */ () => setShowAddModal(false)}
-          onCreated={/* 创建成功后关闭弹窗并刷新库存列表。 */ () => { setShowAddModal(false); void loadCards(); }}
-        />
+      {/* 新增卡密弹窗由应用壳按需注入并懒加载，保持卡密主分片在预算内；创建成功后刷新库存并关闭。 */}
+      {showAddModal && InjectedCardCreateDialog && (
+        <Suspense fallback={null}>
+          <InjectedCardCreateDialog
+            libraryImageChooser={libraryImageChooser}
+            onClose={/* 关闭新增弹窗。 */ () => setShowAddModal(false)}
+            onCreated={/* 创建成功后关闭弹窗并刷新库存列表。 */ () => { setShowAddModal(false); void loadCards(); }}
+          />
+        </Suspense>
       )}
 
       {/* 批量导入弹窗由 cards feature 组件负责渲染和请求边界。 */}

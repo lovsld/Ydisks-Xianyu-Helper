@@ -6,7 +6,7 @@ export interface Card {
   /** 卡券组名称。 */
   name: string;
   /** 卡券组类型。 */
-  type: 'api' | 'text' | 'data' | 'image';
+  type: 'api' | 'text' | 'data' | 'image' | 'paired';
   /** 卡券组说明。 */
   description?: string;
   /** 卡券组是否启用。 */
@@ -34,8 +34,40 @@ export interface Card {
   spec_value?: string;
   /** 已确认售出的卡密数量，来自服务端售出台账。 */
   sold_count?: number;
-  /** 单位成本（元，两位小数文本）；只有 data 与 API 卡密的售出会按发货时成本计入销售统计。 */
+  /** 单位成本（元，两位小数文本）；只有 data、API 与卡密+照片卡密的售出会按发货时成本计入销售统计。 */
   unit_cost?: string;
+}
+
+/** PairedItem 是“卡密+照片”卡密组的一条库存条目 UI 模型；由 feature adapter 从传输 DTO 转换。 */
+export interface PairedItem {
+  /** 库存条目主键。 */
+  id: number;
+  /** 所属卡密组主键。 */
+  card_id: number;
+  /** 实际发给买家的密钥文本。 */
+  code: string;
+  /** 卡面照片的资源库图片主键。 */
+  key_image_id: number;
+  /** 小票照片的资源库图片主键；0 表示未配置。 */
+  receipt_image_id: number;
+  /** 库存条目状态：未售、已扣减待核对或已确认售出。 */
+  status: 'unsold' | 'reserved' | 'sold';
+  /** 扣减发货时关联的售出台账主键；未售时为 0。 */
+  sale_record_id: number;
+  /** 录入时间（Unix 秒）。 */
+  created_at: number;
+  /** 确认发出时间（Unix 秒）；未确认售出时为 0。 */
+  sold_at: number;
+}
+
+/** PairedItemInput 是录入或修改库存条目时提交的图片与密钥输入。 */
+export interface PairedItemInput {
+  /** 密钥文本；修改照片时不参与提交。 */
+  code?: string;
+  /** 卡面照片的资源库图片主键，必填。 */
+  key_image_id: number;
+  /** 小票照片的资源库图片主键；0 表示未配置或清除。 */
+  receipt_image_id?: number;
 }
 
 /** API 卡券查询返回的脱敏摘要；请求头和参数永远不在此模型中。 */

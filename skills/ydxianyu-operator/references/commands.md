@@ -153,13 +153,21 @@ ydxianyu-cli：Ydisks 闲鱼助手管理命令行
   cards get <card_id>
       卡密组详情 [cards:read]
   cards create --file F
-      新建卡密组（text、data、image 类型） [cards:manage]
+      新建卡密组（text、data、image、paired 类型） [cards:manage]
   cards update <card_id> --file F
       修改卡密组（整体覆盖：先 cards get 再提交；data 卡不改库存时省略 data_content） [cards:manage]
 * cards delete <card_id>
       删除卡密组 [cards:manage]
   cards append <card_id> --file F
       向 data 类型卡密组追加库存 [cards:manage]
+  cards paired-list <card_id> [--status]
+      卡密+照片组库存条目列表（含卡密明文） [cards:read]
+  cards paired-add <card_id> --file F
+      录入一条未售卡密+照片库存条目（图片先用 library images upload 上传） [cards:manage]
+  cards paired-update <card_id> <item_id> --file F
+      替换一条未售库存条目的卡面照片与小票照片 [cards:manage]
+* cards paired-delete <card_id> <item_id>
+      删除一条未售库存条目 [cards:manage]
   cards sales <card_id> [--status] [--search] [--page] [--page_size]
       卡密售出记录（含卡密明文） [cards:read]
   orders delivered-cards <order_id>

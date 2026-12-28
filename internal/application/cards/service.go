@@ -112,6 +112,10 @@ func validateRestrictedUpdate(existing Card, draft Draft) error {
 		return err
 	}
 	if existing.Type != "data" {
+		// paired 卡密组的库存条目存放在独立条目表，改变类型会让条目失去归属卡密组，同样禁止受限身份操作。
+		if existing.Type == "paired" && draft.Type != "paired" {
+			return &RestrictedError{Message: "访问令牌不能改变卡密+照片类型卡密组的类型，请在网页中操作"}
+		}
 		return nil
 	}
 	if draft.Type != "data" {
@@ -257,6 +261,14 @@ type Repository interface {
 	PreviewSaleCosts(ctx context.Context, scope SaleCostScope) (SaleCostSummary, error)
 	// ApplySaleCosts 修正范围内的成本并留痕；指纹与预览不一致时返回 ErrSaleCostChanged；返回范围内的记录数。
 	ApplySaleCosts(ctx context.Context, scope SaleCostScope, costCents int64, fingerprint string) (int, error)
+	// ListPairedItems 按状态过滤读取卡密+照片组的库存条目；status 为空表示不过滤，调用方已完成归属与类型校验。
+	ListPairedItems(ctx context.Context, userID, cardID int64, status string) ([]PairedItem, error)
+	// AddPairedItem 录入一条未售的卡密+照片库存条目并返回新条目主键；图片归属校验由实现方完成。
+	AddPairedItem(ctx context.Context, userID, cardID int64, item PairedItem) (int64, error)
+	// UpdatePairedItem 替换一条未售库存条目的卡面照片与小票照片；条目已发出时实现方返回 ErrPairedItemLocked。
+	UpdatePairedItem(ctx context.Context, userID, cardID, itemID int64, item PairedItem) error
+	// DeletePairedItem 删除一条未售库存条目；条目已发出时实现方返回 ErrPairedItemLocked。
+	DeletePairedItem(ctx context.Context, userID, cardID, itemID int64) error
 }
 
 // Service 编排卡券输入校验、用户归属和 CRUD 持久化。
@@ -576,9 +588,9 @@ func validateDraft(draft Draft) error {
 		return &ValidationError{Message: "名称和类型不能为空"}
 	}
 	switch draft.Type {
-	case "text", "data", "image", "api":
+	case "text", "data", "image", "api", "paired":
 	default:
-		return &ValidationError{Message: "类型必须为 text、data、image 或 api"}
+		return &ValidationError{Message: "类型必须为 text、data、image、paired 或 api"}
 	}
 	if draft.DelaySeconds < 0 || draft.DelaySeconds > 3600 {
 		return &ValidationError{Message: "延时发货必须在 0 到 3600 秒之间"}
@@ -588,6 +600,9 @@ func validateDraft(draft Draft) error {
 		if strings.TrimSpace(draft.TextContent) == "" {
 			return &ValidationError{Message: "文本卡密内容不能为空"}
 		}
+	case "paired":
+		// 卡密+照片组的库存在创建后通过条目接口逐条录入，创建时不要求任何内容字段。
+		return nil
 	case "data":
 		if strings.TrimSpace(draft.DataContent) == "" {
 			return &ValidationError{Message: "数据卡密内容不能为空"}

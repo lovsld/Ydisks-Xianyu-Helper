@@ -132,18 +132,59 @@ func automationScope(method, path string) (string, bool) {
 	return "", false
 }
 
-// cardScope 解析卡密组接口：开放列表、详情、增删改、库存追加与售出记录。
+// cardScope 解析卡密组接口：开放列表、详情、增删改、库存追加、售出记录与“卡密+照片”库存条目。
 // API 请求编辑器、外部请求测试、批量导入和导出一律不对令牌开放。
 func cardScope(method, path string) (string, bool) {
 	// isItem 表示路径指向单个卡密组；要求数字主键，避免 batch、test-api 等动作名被当成标识放行。
 	isItem := isNumericResource(path, "/api/v1/cards/", "")
 	switch {
-	case method == http.MethodGet && (path == "/api/v1/cards" || isItem || isNumericResource(path, "/api/v1/cards/", "/details") || isNumericResource(path, "/api/v1/cards/", "/sale-records")):
+	case method == http.MethodGet && (path == "/api/v1/cards" || isItem || isNumericResource(path, "/api/v1/cards/", "/details") || isNumericResource(path, "/api/v1/cards/", "/sale-records") || isPairedItemsPath(path)):
 		return apikey.ScopeCardsRead, true
-	case method == http.MethodPost && (path == "/api/v1/cards" || isNumericResource(path, "/api/v1/cards/", "/append-data")), (method == http.MethodPut || method == http.MethodDelete) && isItem:
+	case method == http.MethodPost && (path == "/api/v1/cards" || isNumericResource(path, "/api/v1/cards/", "/append-data") || isPairedItemsPath(path)),
+		(method == http.MethodPut || method == http.MethodDelete) && (isItem || isPairedItemPath(path)):
 		return apikey.ScopeCardsManage, true
 	}
 	return "", false
+}
+
+// isPairedItemsPath 表示路径指向某卡密组的“卡密+照片”库存条目集合；卡密组主键必须为正整数，
+// 且集合段之后不能再有其他路径段，避免相似动作名被放行。
+func isPairedItemsPath(path string) bool {
+	// rest、found 是去掉固定前缀后的部分及前缀是否匹配。
+	rest, found := strings.CutPrefix(path, "/api/v1/cards/")
+	if !found {
+		return false
+	}
+	// segments 是剩余路径按斜杠拆分后的分段。
+	segments := strings.Split(rest, "/")
+	if len(segments) != 2 || segments[1] != "paired-items" {
+		return false
+	}
+	// cardID、cardErr 是卡密组主键的解析结果。
+	cardID, cardErr := strconv.ParseInt(segments[0], 10, 64)
+	return cardErr == nil && cardID > 0
+}
+
+// isPairedItemPath 表示路径指向某卡密组下的单条“卡密+照片”库存条目；卡密组与条目主键都必须为正整数。
+func isPairedItemPath(path string) bool {
+	// rest、found 是去掉固定前缀后的部分及前缀是否匹配。
+	rest, found := strings.CutPrefix(path, "/api/v1/cards/")
+	if !found {
+		return false
+	}
+	// segments 是剩余路径按斜杠拆分后的分段，预期为 {卡密组主键, "paired-items", 条目主键}。
+	segments := strings.Split(rest, "/")
+	if len(segments) != 3 || segments[1] != "paired-items" {
+		return false
+	}
+	// cardID、cardErr 是卡密组主键的解析结果。
+	cardID, cardErr := strconv.ParseInt(segments[0], 10, 64)
+	if cardErr != nil || cardID <= 0 {
+		return false
+	}
+	// itemID、itemErr 是库存条目主键的解析结果。
+	itemID, itemErr := strconv.ParseInt(segments[2], 10, 64)
+	return itemErr == nil && itemID > 0
 }
 
 // libraryScope 解析资源库接口：开放图片列表与上传、商品模板维护和发布预检。

@@ -1,0 +1,1 @@
+const f=async(u,c,o,e)=>{const r={succeeded:[],failures:[]};for(const t of u){if(e!=null&&e.aborted)break;try{await c(t,e),r.succeeded.push(t)}catch(d){if(e!=null&&e.aborted)break;r.failures.push({id:t,message:o(d)})}}return r};export{f as r};
