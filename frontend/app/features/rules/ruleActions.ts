@@ -42,6 +42,8 @@ export interface RuleActionsOptions {
   setAutomationRules: Dispatch<SetStateAction<ShippingRule[]>>;
   // setCards 写入外部联动场景加载的卡密库存。
   setCards: Dispatch<SetStateAction<Card[]>>;
+  // cards 是规则页当前的卡密库存列表；保存与切换规则时用于识别「卡密+照片」组主键，决定确认发货是否前置。
+  cards?: Card[];
   // setItems 写入外部联动场景加载的商品列表。
   setItems: Dispatch<SetStateAction<Item[]>>;
   // setLoading 更新规则页面的加载指示器。
@@ -169,6 +171,7 @@ export const useRuleActions = ({
   deliveryTemplates = [],
   setAutomationRules,
   setCards,
+  cards = [],
   setItems,
   setLoading,
   loadAutomationRules,
@@ -486,13 +489,16 @@ export const useRuleActions = ({
       if (!isValidAdjustPrice(adjustPriceTarget(saveActions))) return alert('请填写 0.01 到 1000000 元、最多两位小数的目标价格');
       saveActions = saveActions.filter(/* 当前回调剔除空文案的可选提醒动作。 */ action => action.action_type !== 'send_text' || Boolean(action.message_template?.trim()));
     }
+    // pairedCardIds 是「卡密+照片」卡密组主键列表：发货动作全部指向这些组时确认发货前置，
+    // 订单先转已发货再发照片与密钥，消除买家在待发货状态先看到密钥并退款的风险窗口。
+    const pairedCardIds = cards.filter(/* card 是当前遍历的卡密库存。 */ card => card.type === 'paired').map(/* card 是当前遍历的卡密库存。 */ card => card.id);
     // saveVariants 保存归一化后的发货规格。
     const saveVariants = trigger === 'review_missing_timeout' || trigger === 'order_created' ? [] : variants.map(/* 当前回调归一化发货规格字段。 */ variant => ({ ...variant, spec_name: isMultiSpecRule ? variant.spec_name.trim() : '', spec_value: isMultiSpecRule ? variant.spec_value.trim() : '', delivery_count: Math.max(1, Number(variant.delivery_count) || 1), enabled: variant.enabled !== false }));
     setAutomationSubmitState(startRuleSubmission(automationSubmitState));
     // succeeded 记录保存是否成功。
     let succeeded = false;
     try {
-      await updateShippingRule({ ...editingAutomationRule, trigger_type: trigger, name: (editingAutomationRule.name || '').trim() || defaultRuleName(trigger, selectedRuleItem?.item_title || editingAutomationRule.item_id || ''), config_json: trigger === 'review_missing_timeout' ? buildReviewConfig(editingAutomationRule.config_json) : (editingAutomationRule.config_json || '{}'), actions: trigger === 'review_missing_timeout' ? buildReviewActions(parseReviewPlan(editingAutomationRule.actions?.length ? editingAutomationRule.actions : cardActionsForTrigger(trigger)), editingAutomationRule.actions, true) : trigger === 'order_created' ? saveActions : (editingAutomationRule.actions?.length ? editingAutomationRule.actions : cardActionsForTrigger(trigger, saveVariants[0]?.card_id || editingAutomationRule.card_group_id || 0)), variants: saveVariants });
+      await updateShippingRule({ ...editingAutomationRule, trigger_type: trigger, name: (editingAutomationRule.name || '').trim() || defaultRuleName(trigger, selectedRuleItem?.item_title || editingAutomationRule.item_id || ''), config_json: trigger === 'review_missing_timeout' ? buildReviewConfig(editingAutomationRule.config_json) : (editingAutomationRule.config_json || '{}'), actions: trigger === 'review_missing_timeout' ? buildReviewActions(parseReviewPlan(editingAutomationRule.actions?.length ? editingAutomationRule.actions : cardActionsForTrigger(trigger)), editingAutomationRule.actions, true) : trigger === 'order_created' ? saveActions : (editingAutomationRule.actions?.length ? editingAutomationRule.actions : cardActionsForTrigger(trigger, saveVariants[0]?.card_id || editingAutomationRule.card_group_id || 0)), variants: saveVariants }, pairedCardIds);
       setShowAutomationModal(false);
       succeeded = true;
       // refreshed 表示保存后的列表刷新是否成功；规则已写入，刷新失败不能提示成保存失败，否则用户会重复创建。
@@ -504,7 +510,7 @@ export const useRuleActions = ({
     } finally {
       setAutomationSubmitState(/* current 保存自动化提交状态。 */ current => finishRuleSubmission(current, succeeded));
     }
-  }, [automationSubmitState, deliveryTemplates, editingAutomationRule, isMultiSpecRule, loadAutomationRules, loadReferenceData, selectedRuleItem]);
+  }, [automationSubmitState, cards, deliveryTemplates, editingAutomationRule, isMultiSpecRule, loadAutomationRules, loadReferenceData, selectedRuleItem]);
 
   // handleDeleteAutomation 删除自动化规则并刷新列表。
   const handleDeleteAutomation = useCallback(/* deleteRuleAction 删除自动化规则。 */ async (id: string) => {
@@ -514,8 +520,10 @@ export const useRuleActions = ({
 
   // handleToggleAutomation 切换规则启用状态并刷新列表。
   const handleToggleAutomation = useCallback(/* toggleRuleAction 切换自动化规则状态。 */ async (rule: ShippingRule) => {
-    try { await updateShippingRule({ ...rule, enabled: !rule.enabled }); await loadAutomationRules(); } catch (/* error 表示自动化规则状态更新异常。 */ error) { alert('操作失败：' + (error as Error).message); }
-  }, [loadAutomationRules]);
+    // pairedCardIds 是「卡密+照片」卡密组主键列表，切换开关重存动作时保持确认发货前置的顺序。
+    const pairedCardIds = cards.filter(/* card 是当前遍历的卡密库存。 */ card => card.type === 'paired').map(/* card 是当前遍历的卡密库存。 */ card => card.id);
+    try { await updateShippingRule({ ...rule, enabled: !rule.enabled }, pairedCardIds); await loadAutomationRules(); } catch (/* error 表示自动化规则状态更新异常。 */ error) { alert('操作失败：' + (error as Error).message); }
+  }, [cards, loadAutomationRules]);
 
   // handleResolveRunIssue 处理自动化运行的人工恢复决策。
   const handleResolveRunIssue = useCallback(/* resolveRunAction 处理自动化运行异常。 */ async (id: number, resolution: 'continue' | 'retry' | 'cancel') => {

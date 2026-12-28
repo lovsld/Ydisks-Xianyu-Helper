@@ -105,7 +105,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
     act(/* 当前回调改为未指定账号的名称多规格规则。 */ () => hook.result.current.setEditingAutomationRule(/* current 是待合并的草稿。 */ current => ({ ...current, cookie_id: '', item_id: '', config_json: JSON.stringify({ product_match_mode: 'name', product_name: '会员', product_spec: 'multi' }), variants: [{ id: 'v', card_id: 7, spec_name: '版本', spec_value: '年度', delivery_count: 1, enabled: true }] })));
     expect(hook.result.current.isMultiSpecRule).toBe(true);
     await act(/* 当前回调提交名称规则。 */ async () => hook.result.current.handleSaveAutomationRule());
-    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ cookie_id: '', config_json: expect.stringContaining('product_match_mode'), variants: [expect.objectContaining({ spec_name: '版本', spec_value: '年度' })] }));
+    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ cookie_id: '', config_json: expect.stringContaining('product_match_mode'), variants: [expect.objectContaining({ spec_name: '版本', spec_value: '年度' })] }), []);
     hook.unmount();
   });
 
@@ -126,7 +126,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
     expect(hook.result.current.showAutomationModal).toBe(true);
     act(/* 当前回调写入需要保存的卡密规格。 */ () => hook.result.current.setEditingAutomationRule(/* currentDraft 更新自动化规则草稿。 */ current => ({ ...current, cookie_id: 'account-1', variants: [{ id: 'variant-1', spec_name: '', spec_value: '', card_id: 7, delivery_count: 0, enabled: true }] })));
     await act(/* 当前回调执行自动化规则保存。 */ async () => hook.result.current.handleSaveAutomationRule());
-    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ cookie_id: 'account-1', variants: [expect.objectContaining({ card_id: 7, delivery_count: 1 })] }));
+    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ cookie_id: 'account-1', variants: [expect.objectContaining({ card_id: 7, delivery_count: 1 })] }), []);
     expect(hook.result.current.showAutomationModal).toBe(false);
     hook.unmount();
   });
@@ -138,7 +138,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
     expect(hook.result.current.reviewConfig.allow_all_items).not.toBe(true);
     act(/* 当前回调模拟用户明确确认内容适用于当前账号的全部商品。 */ () => hook.result.current.setEditingAutomationRule(/* draft 是编辑器当前表单。 */ draft => ({ ...draft, config_json: '{"allow_all_items":true}', variants: [{ id: 'variant', spec_name: '', spec_value: '', card_id: 7, delivery_count: 1, enabled: true }] })));
     await act(/* 当前回调保存用户明确授权的通用规则。 */ async () => hook.result.current.handleSaveAutomationRule());
-    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ config_json: '{"allow_all_items":true}' }));
+    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ config_json: '{"allow_all_items":true}' }), []);
     act(/* 当前回调切换为商品专属范围，撤销旧通用授权。 */ () => hook.result.current.handleAutomationItemChange('item-1'));
     expect(hook.result.current.reviewConfig.allow_all_items).toBe(false);
     act(/* 当前回调再改回账号范围，仍必须重新勾选。 */ () => hook.result.current.handleAutomationItemChange(''));
@@ -163,7 +163,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
       trigger_type: 'order_created',
       variants: [],
       actions: [expect.objectContaining({ action_type: 'adjust_price', config_json: '{"target_price":"9.9"}' })],
-    }));
+    }), []);
     hook.unmount();
   });
 
@@ -180,7 +180,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
         expect.objectContaining({ action_type: 'adjust_price', config_json: '{"target_price":"12"}' }),
         expect.objectContaining({ action_type: 'send_text', message_template: '已改价，请支付' }),
       ],
-    }));
+    }), []);
     hook.unmount();
   });
 
@@ -285,7 +285,7 @@ describe('useRuleActions', /* 当前回调验证规则页面动作协调器的�
     await act(/* 当前回调删除默认回复配置。 */ async () => hook.result.current.handleDeleteDefaultReply('account-1'));
     await act(/* 当前回调清空默认回复记录。 */ async () => hook.result.current.handleClearDefaultReplyRecords('account-1'));
 
-    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'rule-1', enabled: false }));
+    expect(updateShippingMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'rule-1', enabled: false }), []);
     expect(deleteShippingMock).toHaveBeenCalledWith('rule-1');
     expect(resolveRunMock).toHaveBeenCalledWith(1, 'retry');
     expect(resolveDeferredMock).toHaveBeenCalledWith(2, 'dismiss');

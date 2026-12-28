@@ -202,7 +202,7 @@ describe('useRuleActions 分支', /* 当前套件覆盖校验提示、异常路�
     expect(hook.result.current.showAutomationModal).toBe(true);
     expect(hook.result.current.editingAutomationRule?.actions?.length).toBeGreaterThan(0);
     await act(/* 当前回调切换启用。 */ async () => hook.result.current.handleToggleAutomation(rule));
-    expect(api.updateShippingRule).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+    expect(api.updateShippingRule).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }), []);
     vi.mocked(api.updateShippingRule).mockRejectedValueOnce(new Error('x'));
     await act(/* 当前回调切换失败。 */ async () => hook.result.current.handleToggleAutomation(rule));
     expect(alertMock).toHaveBeenLastCalledWith('操作失败：x');

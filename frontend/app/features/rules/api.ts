@@ -319,8 +319,11 @@ export const getShippingRulesPage = async ({
   };
 }
 
-// orderAutomationActions 构建订单自动化动作。
-const orderAutomationActions = (triggerType: string, actions: AutomationAction[]) => {
+// orderAutomationActions 构建订单自动化动作。pairedCardIds 是当前可选的「卡密+照片」卡密组主键列表：
+// order_paid 规则的发货动作全部指向卡密+照片组时，把确认发货放在发货之前——订单先转已发货，
+// 再按 卡面照片 → 小票 → 密钥文字 发送，消除买家在待发货状态先看到密钥并申请退款的风险窗口。
+// 混合规格、模板发货或未提供配对列表时保持传统“先发货内容、后确认发货”顺序。
+const orderAutomationActions = (triggerType: string, actions: AutomationAction[], pairedCardIds?: number[]) => {
     if (triggerType !== 'order_paid') {
       return actions.map(/* 当前回调用于处理集合元素或接口响应。 */ (action, index) => ({ ...action, sort_order: action.sort_order || index + 1 }));
     }
@@ -330,6 +333,19 @@ const orderAutomationActions = (triggerType: string, actions: AutomationAction[]
       .map(/* 当前回调用于处理集合元素或接口响应。 */ (action, index) => ({ ...action, sort_order: index + 1 }));
     // others 其他动作列表，用于当前 API 处理流程。
     const others = actions.filter(/* 当前回调用于处理集合元素或接口响应。 */ action => action.action_type !== 'send_card' && action.action_type !== 'send_template' && action.action_type !== 'confirm_shipment');
+    // pairedSet 是「卡密+照片」卡密组主键集合。
+    const pairedSet = new Set(pairedCardIds || []);
+    // allPaired 表示每个发货动作都是指向卡密+照片组的 send_card。
+    const allPaired = pairedSet.size > 0 && deliveryActions.length > 0 && deliveryActions.every(
+      /* 当前回调用于判断单个发货动作。 */ action => action.action_type === 'send_card' && pairedSet.has(Number(action.card_id || 0)),
+    );
+    if (allPaired) {
+      return [
+        { action_type: 'confirm_shipment' as const, enabled: true, sort_order: 1 },
+        ...deliveryActions.map(/* 当前回调用于处理集合元素或接口响应。 */ (action, index) => ({ ...action, sort_order: index + 2 })),
+        ...others.map(/* 当前回调用于处理集合元素或接口响应。 */ (action, index) => ({ ...action, sort_order: deliveryActions.length + index + 2 })),
+      ];
+    }
     return [
       ...deliveryActions,
       ...others.map(/* 当前回调用于处理集合元素或接口响应。 */ (action, index) => ({ ...action, sort_order: deliveryActions.length + index + 1 })),
@@ -337,8 +353,8 @@ const orderAutomationActions = (triggerType: string, actions: AutomationAction[]
     ];
 };
 
-// updateShippingRule 更新发货规则。
-export const updateShippingRule = async (rule: Partial<ShippingRule>): Promise<OperationResponse | MutationIDResponse> => {
+// updateShippingRule 更新发货规则。pairedCardIds 是「卡密+照片」卡密组主键列表，供动作排序决定确认发货是否前置。
+export const updateShippingRule = async (rule: Partial<ShippingRule>, pairedCardIds?: number[]): Promise<OperationResponse | MutationIDResponse> => {
     // triggerType 触发类型，用于当前 API 处理流程。
     const triggerType = rule.trigger_type || 'order_paid';
     // triggerName 触发名称，用于当前 API 处理流程。
@@ -383,7 +399,7 @@ export const updateShippingRule = async (rule: Partial<ShippingRule>): Promise<O
           sort_order: 1,
         }]);
     // actions 动作列表，用于当前 API 处理流程。
-    const actions = orderAutomationActions(triggerType, baseActions);
+    const actions = orderAutomationActions(triggerType, baseActions, pairedCardIds);
     // payload 请求载荷，用于当前 API 处理流程。
     const payload: AutomationRuleRequestPayload = {
         cookie_id: rule.cookie_id || '',

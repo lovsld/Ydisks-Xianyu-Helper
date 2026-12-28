@@ -227,9 +227,11 @@ func (e *automationActionExecutor) sendDataCardWithProof(ctx context.Context, ta
 }
 
 // sendPairedCardWithProof 发送“卡密+照片”卡密组：每个发送单位按录入顺序扣减一条未售库存条目，
-// 依次发送 密钥文字 → 卡面照片 → 小票照片（可选），并收集确认发货所需的投递凭证。
-// 密钥文字确定未发送时条目回补库存、运行可安全重试；密钥文字已发出后的任何图片失败都按结果不确定
-// 转人工核对，防止重试再次扣减条目造成同码重复发送。
+// 依次发送 卡面照片 → 小票照片（可选） → 密钥文字。密钥文字放在最后，配合把确认发货动作前置的
+// paired 规则顺序，买家在订单已标记发货后才可能看到密钥，消除“先看到密钥、订单仍可秒退款”的
+// 风险窗口；补发快照按同一顺序重放。
+// 任何一条消息确定未发送时条目回补库存、运行可安全重试（重试会重发本条目全部消息，密钥文字只发出一次）；
+// 结果不确定时保留 reserved 条目与台账并携带可能已投递的消息转人工核对，防止重复取卡。
 func (e *automationActionExecutor) sendPairedCardWithProof(ctx context.Context, task Task, card *db.CardFull, count int) (actionExecutionResult, error) {
 	// sent 是已完成本条目全部消息发送的发送单位数量。
 	sent := 0
@@ -248,54 +250,62 @@ func (e *automationActionExecutor) sendPairedCardWithProof(ctx context.Context, 
 		if reserveErr != nil {
 			return actionExecutionResult{sent: sent, proof: proof}, reserveErr
 		}
-		// renderedContent 是实际发送给买家的密钥文字，也作为确认发货凭证提交。
+		// renderedContent 是实际发送给买家的密钥文字，也作为确认发货凭证提交；按设计最后发送。
 		renderedContent := renderTemplate(item.Code, task)
 		// unitTradeText 是包含当前单位在内的累计文本凭证，当前单位失败时用它构造人工核对凭证。
 		unitTradeText := appendTradeText(proof.tradeText, renderedContent)
 		// messages 按发送顺序保存当前条目已确认发出的消息凭证，重发时必须复用而不得再次扣减库存。
 		messages := make([]db.AutomationDeliveryMessage, 0, 3)
-		// sendErr 保存密钥文字的发送错误。
-		sendErr := e.sendText(ctx, task, renderedContent)
-		if sendErr != nil {
-			if errors.Is(sendErr, ErrMessageNotSent) {
-				// restoreErr 保存条目回补错误；回补失败时锁定已消费状态，防止人工补发再次取卡造成重复发送。
-				restoreErr := e.releasePairedItem(ctx, card.ID, item.ID, recordID)
-				if restoreErr != nil {
-					proof.refillPending = true
-					return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
-						expectedUnits: count, unknownUnits: 1, tradeText: renderedContent,
-						messages: []db.AutomationDeliveryMessage{{Kind: "text", Content: renderedContent}},
-					}}, uncertainAction(errors.Join(sendErr, fmt.Errorf("恢复未发送卡密+照片库存: %w", restoreErr)))
-				}
-				return actionExecutionResult{sent: sent, proof: proof}, sendErr
+		// releaseOnNotSent 在消息确定未发送时把本条目放回未售库存并删除台账，返回的 error 供运行安全重试。
+		releaseOnNotSent := func(sendErr error) (actionExecutionResult, error) {
+			// restoreErr 保存条目回补错误；回补失败时锁定已消费状态并转人工核对，防止补发再次取卡造成重复发送。
+			restoreErr := e.releasePairedItem(ctx, card.ID, item.ID, recordID)
+			if restoreErr != nil {
+				proof.refillPending = true
+				return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
+					expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText, messages: append(messages, db.AutomationDeliveryMessage{Kind: "text", Content: renderedContent}),
+				}}, uncertainAction(errors.Join(sendErr, fmt.Errorf("恢复未发送卡密+照片库存: %w", restoreErr)))
 			}
-			// 发送结果不确定：保留 reserved 条目与台账，转人工核对。
-			return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
-				expectedUnits: count, unknownUnits: 1, tradeText: renderedContent,
-				messages: []db.AutomationDeliveryMessage{{Kind: "text", Content: renderedContent}},
-			}}, uncertainAction(sendErr)
+			return actionExecutionResult{sent: sent, proof: proof}, sendErr
 		}
-		messages = append(messages, db.AutomationDeliveryMessage{Kind: "text", Content: renderedContent})
-		// keySendErr 保存卡面照片的发送错误；密钥文字已发出，失败一律按不确定处理。
-		if keySendErr := e.sendLibraryImage(ctx, task, item.KeyImageID, card.ID); keySendErr != nil {
+		// quarantineOnUncertain 在消息结果不确定时保留条目与台账，携带可能已投递的消息转人工核对。
+		quarantineOnUncertain := func(uncertainErr error) (actionExecutionResult, error) {
 			return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
-				expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText,
-				messages: append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.KeyImageID, 10)}),
-			}}, uncertainAction(keySendErr)
+				expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText, messages: messages,
+			}}, uncertainAction(uncertainErr)
+		}
+		// keySendErr 保存卡面照片的发送错误；此时密钥文字尚未发出，确定失败可安全回补重试。
+		if keySendErr := e.sendLibraryImage(ctx, task, item.KeyImageID, card.ID); keySendErr != nil {
+			if errors.Is(keySendErr, ErrMessageNotSent) {
+				return releaseOnNotSent(keySendErr)
+			}
+			messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.KeyImageID, 10)})
+			return quarantineOnUncertain(keySendErr)
 		}
 		messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.KeyImageID, 10)})
-		// 小票照片为可选配置，未设置时本条目以密钥文字加卡面照片完成。
+		// 小票照片为可选配置，未设置时本条目直接发送密钥文字。
 		if item.ReceiptImageID > 0 {
 			// receiptSendErr 保存小票照片的发送错误。
 			receiptSendErr := e.sendLibraryImage(ctx, task, item.ReceiptImageID, card.ID)
 			if receiptSendErr != nil {
-				return actionExecutionResult{sent: sent, proof: proof, reviewProof: shipmentDeliveryProof{
-					expectedUnits: count, unknownUnits: 1, tradeText: unitTradeText,
-					messages: append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.ReceiptImageID, 10)}),
-				}}, uncertainAction(receiptSendErr)
+				if errors.Is(receiptSendErr, ErrMessageNotSent) {
+					return releaseOnNotSent(receiptSendErr)
+				}
+				messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.ReceiptImageID, 10)})
+				return quarantineOnUncertain(receiptSendErr)
 			}
 			messages = append(messages, db.AutomationDeliveryMessage{Kind: "library_image", Content: strconv.FormatInt(item.ReceiptImageID, 10)})
 		}
+		// sendErr 保存密钥文字的发送错误；密钥文字是买家最终获得的卡密本体，最后发送。
+		sendErr := e.sendText(ctx, task, renderedContent)
+		if sendErr != nil {
+			if errors.Is(sendErr, ErrMessageNotSent) {
+				return releaseOnNotSent(sendErr)
+			}
+			messages = append(messages, db.AutomationDeliveryMessage{Kind: "text", Content: renderedContent})
+			return quarantineOnUncertain(sendErr)
+		}
+		messages = append(messages, db.AutomationDeliveryMessage{Kind: "text", Content: renderedContent})
 		// 本条目全部消息发送成功：确认台账与库存条目为已售，并把凭证合并进动作结果。
 		e.markSold(ctx, recordID)
 		sent++

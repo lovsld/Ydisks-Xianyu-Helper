@@ -108,6 +108,7 @@ const Rules: React.FC<RulesProps> = ({ initialDeliveryTarget, onDeliveryTargetHa
     setSelectedAccountId,
     setActiveTab,
     items,
+    cards,
     deliveryTemplates,
     setAutomationRules,
     setCards,
