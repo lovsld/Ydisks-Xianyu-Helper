@@ -46,14 +46,6 @@ jobs:
           fi
           echo "app_version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-  desktop:
-    name: 构建桌面端安装包
-    needs: prepare
-    uses: ./.github/workflows/desktop-cd.yml
-    with:
-      app_version: ${{ needs.prepare.outputs.app_version }}
-    secrets: inherit
-
   docker:
     name: 构建 Docker 镜像
     needs: prepare
@@ -66,7 +58,6 @@ jobs:
     name: 审批并发布正式版本
     needs:
       - prepare
-      - desktop
       - docker
     runs-on: ubuntu-24.04
     concurrency:
@@ -104,13 +95,7 @@ jobs:
           echo "下载后的构建产物："
           find dist/artifacts -maxdepth 2 -type f -printf '%P\n' | sort
 
-          expected_release_files=(
-            "ydisks-xianyu-helper-linux-amd64-$APP_VERSION.tar.gz"
-            "ydisks-xianyu-helper-linux-arm64-$APP_VERSION.tar.gz"
-            "Ydisks-Xianyu-Helper-Setup.exe"
-            "Ydisks-Xianyu-Helper-$APP_VERSION-arm64.pkg"
-            "Ydisks-Xianyu-Helper-$APP_VERSION-amd64.pkg"
-          )
+          expected_release_files=()
           for release_file in "${expected_release_files[@]}"; do
             source_file="dist/artifacts/$release_file"
             if [ ! -f "$source_file" ]; then
@@ -133,7 +118,7 @@ jobs:
             exit 1
           fi
 
-          echo "准备发布的桌面产物："
+          echo "准备发布的 Release 产物："
           find dist/release -maxdepth 1 -type f -printf '%f\n' | sort
           echo "准备发布的 Docker 摘要："
           find dist/digests -maxdepth 1 -type f -printf '%f\n' | sort

@@ -30,13 +30,13 @@ All three databases run embedded migrations automatically at application startup
 
 Automatic renewal in Docker uses the Linux-native browser fingerprint detected by Chromium inside the container when requesting Xianyu. It does not skip silent renewal just because the host is Linux. The result still depends on the Xianyu response and account login state.
 
-The source service defaults to `-addr :59188` and listens on all interfaces. Docker Compose also defaults to `XIANYU_BIND_ADDRESS=0.0.0.0`. Desktop packages explicitly bind `127.0.0.1:59188` unless [LAN access](#allow-lan-access-desktop-installers) is turned on. Remote deployments must restrict the management port at the firewall, security group, or reverse proxy; `:59188` in source examples does not mean localhost-only.
+The source service defaults to `-addr :59188` and listens on all interfaces. Docker Compose also defaults to `XIANYU_BIND_ADDRESS=0.0.0.0`. Remote deployments must restrict the management port at the firewall, security group, or reverse proxy; `:59188` in source examples does not mean localhost-only.
 
 ## Versions, images, and releases
 
 Git tags are the source of release versions. A release tag must use the `v1.2.3` format, point to a commit already included in `main`, and be the highest release-tag version in the repository (an older version tag is rejected so it cannot overwrite `latest`).
 
-After a release tag is pushed, `.github/workflows/release.yml` builds desktop packages and Docker images from that tag; it does not reuse artifacts built earlier from `main`. After build, Chromium launch, and `/health` checks pass, the `production-release` Environment still requires manual approval. Only after approval does the workflow create the GitHub Release, upload packages, per-platform CLI archives, the operator Skill and `SHA256SUMS`, and update release image tags.
+After a release tag is pushed, `.github/workflows/release.yml` builds Docker images from that tag; it does not reuse artifacts built earlier from `main`. After build, Chromium launch, and `/health` checks pass, the `production-release` Environment still requires manual approval. Only after approval does the workflow create the GitHub Release, upload per-platform CLI archives, the operator Skill and `SHA256SUMS`, and update release image tags.
 When the repository variable `NPM_PUBLISH=true` is set, the same version of the CLI is then published to npm (`@ydisks/ydxianyu-cli`).
 
 The GitHub Release body uses the short SHA and complete commit message (subject and body) of the tagged commit. It does not expand all history between tags. Re-running the same tag updates the body and replaces attachments.
@@ -50,60 +50,9 @@ Docker tags:
 
 The current Docker workflow has a branch-push entry only for `dev`; `main` does not build a branch image but remains the base branch for release tags. `latest` changes only during approved release publication, not on every `dev` commit. Pin production to `v1.2.3`, `1.2.3`, or a SHA tag; Compose uses `latest` by default.
 
-The Windows and macOS signing steps in the desktop CI (`desktop-cd.yml`, which runs on `dev` pushes, manual dispatch, and formal releases) require the corresponding signing-certificate Secrets. Without them, those platform builds fail at signing. Linux packages do not require desktop signing certificates.
+## Docker runtime
 
-## Standalone packages
-
-Standalone packages and Docker use the same Playwright Chromium source. Chromium, the headless shell, and the Playwright driver are downloaded during build and placed in the package; Debian repository Chromium is not used. Docker CI prefers architecture-specific GitHub Actions runtime caches. The final Docker image uses a fixed Node.js 24 slim runtime, installs only system libraries required by Playwright Chromium, and clears apt indexes and temporary caches. Users do not need to run a browser download command after installation.
-
-| Platform | Installation | Service identifier | Default URL |
-| --- | --- | --- | --- |
-| Linux amd64/arm64 | Extract and run `./install.sh` as root (systemd required) | `ydisks-xianyu-helper.service` | `http://127.0.0.1:59188` |
-| Windows (x64) | Run the Inno Setup installer | `YdisksXianyuHelper` | `http://127.0.0.1:59188` |
-| macOS arm64/amd64 | Run the package for the matching architecture | `com.ydisks.xianyu-helper.server` | `http://127.0.0.1:59188` |
-
-Windows and macOS packages also install an independent tray/menu-bar controller (on macOS, the `com.ydisks.xianyu-helper.tray` LaunchAgent). It shows checking, starting, healthy, and stopping states; starts, stops, and restarts the backend; opens the log directory; and waits for confirmed shutdown before exiting. During Windows installation, the interactive user receives permission to query, start, and stop this service, so normal tray actions do not repeatedly show UAC. Changing service configuration or deleting the service still requires administrator rights. The Windows service is registered as delayed-automatic start. Linux has no desktop tray; use systemd (`systemctl status ydisks-xianyu-helper.service`).
-
-On first install the Linux script writes a randomly generated `XIANYU_DATA_KEY` and `LOG_FORMAT=json` to `/etc/ydisks-xianyu-helper/config.env` (mode 0600), without overwriting an existing file. The systemd unit reads it through `EnvironmentFile`; that key takes precedence over `-data-key-file`, so back it up and migrate it together with the data. The script also runs `browser-install -deps-only` to install the system libraries Chromium needs (set `XIANYU_SKIP_BROWSER_DEPS=1` to skip).
-
-Data and log locations are `C:\ProgramData\YdisksXianyuHelper` on Windows, `~/Library/Application Support/YdisksXianyuHelper` and `~/Library/Logs/YdisksXianyuHelper` on macOS, and `/var/lib/ydisks-xianyu-helper` and `/var/log/ydisks-xianyu-helper` on Linux. Select a CPU-matching arm64 or amd64 package on macOS. Install Linux packages on the same architecture as the host; the installer does not use QEMU.
-
-Local macOS packaging must build the frontend and four executables before calling the single packaging script. If runtime files are missing, the script prepares the matching driver, Chromium, and headless shell from the local Playwright cache:
-
-```bash
-npm ci --prefix frontend
-npm run build --prefix frontend
-mkdir -p dist/macos/arm64
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-server ./cmd/server
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/browser-install ./cmd/browser-install
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-tray ./cmd/tray
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/ydxianyu-cli ./cmd/ydxianyu-cli
-packaging/macos/build-pkg.sh 0.0.0-local "$PWD/dist/macos" arm64
-```
-
-For Intel macOS, replace `arm64` with `amd64` and prepare the matching x64 runtime. Without a signing identity, the result is an unsigned pkg and must not be represented as a signed distributable.
-
-## Allow LAN access (desktop installers)
-
-Desktop installs listen on `127.0.0.1:59188` only. To open the management page from other devices on the same network:
-
-1. Sign in, open System and AI, and turn on "Allow LAN access" (「允许局域网访问」). It is saved immediately.
-2. Restart the background service: Restart Service in the tray menu, or `sudo systemctl restart ydisks-xianyu-helper.service` on Linux.
-3. On another device open `http://<this-computer's-LAN-IP>:59188`.
-
-The connection is plain HTTP, so enable it only on a trusted network and use a strong password. Turning it off also takes effect after a restart. The switch is shown only by desktop installers; Docker and command-line deployments keep using `-addr`. The service stays local-only while no administrator exists.
-
-Firewalls: the Windows installer adds an inbound rule for TCP 59188 limited to the **Private** network profile, so on a network Windows classifies as Public you must change the network type or add a rule yourself. macOS may ask whether to accept incoming connections. On Linux, open the port in your own firewall if one is enabled.
-
-## Desktop logs and operations
-
-Windows and macOS tray menus show the service status and offer Open Management Page, Open Log Directory, Start Service, Stop Service, Restart Service, and Exit Tray (the Chinese menu labels are “打开管理页面”, “打开日志目录”, “启动服务”, “停止服务”, “重启服务”, “退出托盘”). Choosing Exit Tray stops the backend first, preventing an unmanaged background process. The Windows installer configures the service’s minimum control permission once. A normal interactive user can later query, start, and stop `YdisksXianyuHelper` from the tray without another UAC prompt; changing configuration, deleting the service, and controlling other services still require administrator rights.
-
-- Windows: `C:\ProgramData\YdisksXianyuHelper\logs\server.log`, with tray output in `tray.log` in the same directory; the reason for a failed service registration is written to `service-registration-error.log` there
-- macOS: `~/Library/Logs/YdisksXianyuHelper/server.log`, with tray output in `tray.log` in the same directory
-- Linux: `/var/log/ydisks-xianyu-helper/server.log` (set through `XIANYU_LOG_DIR`); `journalctl -u ydisks-xianyu-helper.service` shows systemd start/stop records, while the application's own log is in that file
-
-For first use on desktop, open the management page and enter and confirm the administrator password on the initialization page. No database path or terminal is required.
+Docker and source runs use the same Playwright Chromium source. Chromium, the headless shell, and the Playwright driver are downloaded during build and placed in the image; Debian repository Chromium is not used. Docker CI prefers architecture-specific GitHub Actions runtime caches. The final Docker image uses a fixed Node.js 24 slim runtime, installs only system libraries required by Playwright Chromium, and clears apt indexes and temporary caches. Users do not need to run a browser download command after installation.
 
 ## SQLite
 
@@ -121,7 +70,7 @@ You can also specify:
 DATABASE_URL="sqlite://data/xianyu_data.db" ./xianyu-server
 ```
 
-Stop the service before backing up, or use an SQLite online-backup tool. Do not copy only the main database file while its WAL is being written. Restore the database together with the original `XIANYU_DATA_KEY`. The Linux install script stops when it finds an existing database but no `config.env`; put the original `config.env` back, or pass the original key in the `XIANYU_DATA_KEY` environment variable, then install again.
+Stop the service before backing up, or use an SQLite online-backup tool. Do not copy only the main database file while its WAL is being written. Restore the database together with the original `XIANYU_DATA_KEY`.
 
 ## MySQL
 

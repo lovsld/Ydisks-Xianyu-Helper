@@ -73,12 +73,6 @@ func check(root string) ([]string, error) {
 		return nil, parityErr
 	}
 	violations = append(violations, parity...)
-	// linux、linuxErr 分别是 Linux 打包一致性检查的违规和执行失败原因。
-	linux, linuxErr := checkLinuxPackaging(root)
-	if linuxErr != nil {
-		return nil, linuxErr
-	}
-	violations = append(violations, linux...)
 	sort.Strings(violations)
 	return violations, nil
 }

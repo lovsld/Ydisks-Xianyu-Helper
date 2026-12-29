@@ -100,7 +100,6 @@ Ydisks 的官方工具 [Ydisks 网盘助手](https://www.ydisks.com/drive-assist
 | AI Agent 运营 | 供可执行命令行的 Agent 使用的 `ydxianyu-cli`（`npm install -g @ydisks/ydxianyu-cli`，随正式版本发布）与运营 Skill、带签名的 Agent 事件推送、令牌每小时写预算与审计，见 [AI Agent 接入](docs/wiki/AI-Agent-CLI.zh-CN.md) |
 | 数据存储 | SQLite、MySQL、PostgreSQL，内置按方言执行的 Goose 数据库迁移 |
 | 安全能力 | 管理端会话、敏感字段 AES-256-GCM 加密、日志脱敏和出站地址校验 |
-| 局域网访问 | 桌面安装版可在系统设置中选择是否允许局域网设备访问管理页面（默认仅本机，重启服务后生效） |
 | 容器部署 | PostgreSQL 17、健康检查、持久化卷、GHCR amd64/arm64 多架构镜像 |
 
 ## 系统架构
@@ -207,94 +206,20 @@ npm --prefix frontend run build
 前端资源会在构建时通过 Go 的 `//go:embed` 嵌入服务；如果服务已经在运行，构建完成后
 需要重启 Go 服务，浏览器硬刷新本身不会替换运行中进程已加载的前端资源。
 
-### 方式三：桌面端安装包
+### 发布产物
 
-桌面端由两个进程组成：后台 `xianyu-server` 负责 HTTP API、账号运行时和 Chromium；
-`xianyu-tray` 只负责 Windows 托盘或 macOS 菜单栏状态、打开管理页面、打开日志目录和服务控制。
-Chromium 不打进 Go 二进制，但 Linux、Windows 和 macOS 独立安装包会内置对应架构的
-Playwright driver 与 Chromium runtime，安装后无需用户再下载浏览器。
-
-- Windows：安装器注册 `YdisksXianyuHelper` Windows Service，并将托盘控制器加入当前用户登录启动项。安装阶段会为交互式登录用户授予该服务的状态查询、启动和停止权限；安装完成后从托盘启动、停止、重启或退出服务不再触发 UAC，也不会获得修改或删除服务的权限。
-- macOS：安装器注册当前登录用户的两个 LaunchAgent，分别运行后台服务和菜单栏控制器。
-- Linux：下载对应架构的 tar 包后，以 root 执行 `./install.sh`；安装包已经包含对应架构的
-  Playwright driver 与 Chromium，脚本只通过 Playwright 安装系统依赖，不会再下载浏览器。
-  脚本创建专用系统用户并安装 systemd unit。安装完成后打开管理页面，首次设置管理员密码。
-  卸载时执行 `./uninstall.sh`，
-  默认保留 `/var/lib/ydisks-xianyu-helper` 数据。
-
-桌面端安装后的固定位置和服务标识如下：
-
-| 平台 | 后台服务 | 托盘/菜单栏程序 | 数据与日志 |
-| --- | --- | --- | --- |
-| Windows | `YdisksXianyuHelper` Windows Service | 当前用户登录启动的 `xianyu-tray.exe` | `C:\ProgramData\YdisksXianyuHelper\data`、`C:\ProgramData\YdisksXianyuHelper\logs` |
-| macOS | `com.ydisks.xianyu-helper.server` LaunchAgent | `Ydisks闲鱼助手.app` 内的菜单栏程序 | `~/Library/Application Support/YdisksXianyuHelper`、`~/Library/Logs/YdisksXianyuHelper` |
-| Linux | `ydisks-xianyu-helper.service` systemd unit | 无桌面托盘 | `/var/lib/ydisks-xianyu-helper`、`/var/log/ydisks-xianyu-helper` |
-
-Windows 和 macOS 托盘启动时会自动启动后台服务，并显示检查中、启动中、运行正常、正在停止
-等状态。选择“退出托盘”时，只有确认后台服务已经停止后托盘才会退出；“打开日志目录”可直接
-打开日志位置。Windows 安装阶段会为交互式登录用户授予当前服务的查询、启动和停止权限，
-安装完成后托盘控制服务不需要重复确认 UAC；修改服务配置或删除服务仍需管理员权限。
-
-托盘菜单中的“退出托盘”会先停止后台服务，再退出托盘程序；“打开日志目录”可直接打开当前平台的日志目录：Windows
-为 `C:\ProgramData\YdisksXianyuHelper\logs`，macOS 为
-`~/Library/Logs/YdisksXianyuHelper`。Linux 服务日志同时写入
-`/var/log/ydisks-xianyu-helper/server.log`，也可以使用
-`journalctl -u ydisks-xianyu-helper.service` 查看。
-
-桌面端安装包由 `.github/workflows/desktop-cd.yml` 在 `dev` 分支上持续构建；正式版本由统一的
-`.github/workflows/release.yml` 在 `v1.2.3` 格式的版本标签上协调构建：
-Linux 上传 amd64/arm64 tar 包，Windows 上传安装器，macOS 分别上传 arm64 和 amd64 安装包。
-分支构建只保留非正式 Actions artifacts；版本标签必须指向 `main` 中的提交，全部桌面端和 Docker
-构建验证成功后等待 `production-release` Environment 人工审批，审批通过才创建 GitHub Release、
-上传各平台安装包及 `SHA256SUMS`，并发布正式 Docker 标签。Windows
-和 macOS 安装包使用工作流中配置的固定签名证书签名；未配置对应 GitHub Secrets 时，签名
-步骤会失败，不会生成可分发的安装包。当前仓库未配置正式签名证书时，Windows/macOS 正式发布
-会停在签名步骤；Linux 安装包不依赖桌面端签名证书。
+正式版本提供多架构 Docker 镜像、独立 `ydxianyu-cli` 压缩包和操作员 Skill 压缩包。
+版本标签使用 `v1.2.3` 格式且必须指向 `main` 中的提交。发布工作流
+`.github/workflows/release.yml` 对每个原生架构完成构建与测试、Chromium 启动和 `/health`
+检查后，等待 `production-release` Environment 人工审批，审批通过才创建 GitHub Release、
+上传 `SHA256SUMS`，并发布正式 Docker 标签。
 
 GitHub Release 正文使用正式标签所指向提交的短 SHA 和完整 Git commit message（主题和正文），不会展开
 标签之间的全部历史提交。重跑同名标签时会同步更新正文并覆盖发布附件，不会使用 GitHub 自动生成的
 PR 分类说明。
 
-Linux 安装包的 `install.sh` 必须在与安装包相同架构的 Linux 主机上以 root 执行。安装包已经
-包含对应架构的 Playwright driver、Chromium 和 headless shell；安装时只安装 Chromium 所需
-系统库，不会从 Debian 仓库重新安装 Chromium。
-
-本地 macOS 打包必须先构建嵌入式前端和四个随包分发的可执行文件；`build-pkg.sh` 在 runtime 缺失时会自动调用
-`prepare-runtime.sh`，不需要手工复制 Chromium、driver 或 headless shell：
-
-```bash
-npm ci --prefix frontend
-npm run build --prefix frontend
-mkdir -p dist/macos/arm64
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-server ./cmd/server
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/browser-install ./cmd/browser-install
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-tray ./cmd/tray
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/ydxianyu-cli ./cmd/ydxianyu-cli
-packaging/macos/build-pkg.sh 0.0.0-local "$PWD/dist/macos" arm64
-```
-
-`build-pkg.sh` 会自动复用 `~/Library/Caches/ms-playwright-go` 和
-`~/Library/Caches/ms-playwright` 中与当前 Playwright driver 匹配的 Chromium；缓存不完整时会明确报错，
-不会生成安装后无法启动服务的残缺安装包。Intel macOS 使用 `amd64` 参数，并需要本机已有对应 x64 runtime。
-本机没有签名身份时生成的是未签名 pkg，不可作为已签名分发包使用。
-
-桌面端首次启动：
-
-1. 安装对应平台的安装包。macOS 请选择 arm64（Apple Silicon）或 amd64（Intel）版本。
-2. 启动后台服务和托盘/菜单栏控制器。
-3. 打开托盘菜单中的管理页面，或访问 `http://127.0.0.1:59188`。
-4. 如果数据库尚未初始化，页面会要求设置并确认管理员密码；完成后会自动登录，管理员用户名为 `admin`。
-
-Linux 需要先安装并启动 systemd 服务：
-
-```bash
-sudo ./install.sh
-```
-
-然后访问 `http://127.0.0.1:59188` 完成首次初始化。
-
-Linux、Windows 和 macOS 桌面安装包固定使用网页初始化：启动服务后打开
-`http://127.0.0.1:59188`，在“首次设置管理员密码”页面输入并确认不少于 8 个字符的密码，
+Docker 与源码运行都默认使用网页初始化：启动服务后打开 `http://127.0.0.1:59188`（Docker 部署
+为你发布的宿主机地址），在“首次设置管理员密码”页面输入并确认不少于 8 个字符的密码，
 系统会创建 `admin` 并自动登录。源码运行的默认地址是 `:59188`，访问地址取决于传入的 `-addr`；
 例如本文的 `-addr :59188` 示例可通过本机地址访问，但也会监听全部接口。只有 Docker Compose 使用 `.env` 中的
 `XIANYU_ADMIN_PASSWORD` 做非交互初始化；CLI 方式仅用于无浏览器、自动化部署或重置密码。
@@ -360,7 +285,7 @@ DATABASE_URL > -db-url > -db
 | --- | --- | --- |
 | `DATABASE_URL` | 空 | 数据库连接 URL；生产环境推荐 PostgreSQL |
 | `XIANYU_DATA_KEY` | 空 | 敏感字段加密主密钥；生产环境必须固定并备份 |
-| `XIANYU_ADMIN_PASSWORD` | 空 | Docker Compose 非交互初始化或重置管理员时使用；源码和桌面端可通过首次打开页面设置密码 |
+| `XIANYU_ADMIN_PASSWORD` | 空 | Docker Compose 非交互初始化或重置管理员时使用；源码运行可通过首次打开页面设置密码 |
 | `XIANYU_PUBLIC_URL` | 空 | 新消息通知中“打开网页查看”链接使用的对外访问地址，例如 `https://xianyu.example.com`；为空时通知不附加会话链接 |
 | `XIANYU_TRUSTED_PROXIES` | 空 | 可信反向代理的 IP 或 CIDR（逗号分隔），用于登录限流识别真实来源；为空时不读取 `X-Forwarded-For` |
 | `XIANYU_UPLOAD_DIR` | `data/uploads` | 批量铺货上传文件与临时资源目录 |
@@ -425,7 +350,7 @@ Docker Compose 还支持：
 | `-db-url` | 空 | `sqlite://`、`mysql://` 或 `postgres://` 连接 URL |
 | `-addr` | `:59188` | HTTP 监听地址 |
 | `-web` | 内嵌前端 | 外部前端静态资源目录，目录内需包含 `index.html` |
-| `-workdir` | 空 | 服务工作目录；桌面服务用它固定数据和浏览器目录 |
+| `-workdir` | 空 | 服务工作目录；用于固定数据和浏览器目录 |
 | `-playwright-runtime-root` | 空 | 安装包随附的 Playwright runtime 根目录 |
 | `-playwright-driver-dir` | 空 | Playwright driver 目录，会设置为当前进程的 driver 路径 |
 | `-playwright-browser-dir` | 空 | Playwright 浏览器缓存目录，会设置为当前进程的 browser 路径 |
@@ -503,8 +428,8 @@ ARM64 Linux 拉取 arm64，不需要手动设置 `platform`。
 当前 Docker 工作流的分支 push 入口只有 `dev`；`dev` 是日常调试通道，生成 `dev` 和完整提交号 SHA 标签。
 `main` 不会触发该工作流的分支镜像构建，但仍是正式版本标签的基准分支。推送
 `v1.2.3` 格式的 Git 标签会触发统一正式发布流程。所有 Docker 发布都必须先通过 Go/前端测试，
-再对每个原生架构镜像实际启动 Chromium 和服务并通过 `/health` 检查；正式版还必须等全部桌面
-安装包构建成功并通过人工审批，之后才生成版本 manifest、更新 `latest` 并创建 GitHub Release。
+再对每个原生架构镜像实际启动 Chromium 和服务并通过 `/health` 检查；正式版还必须通过人工审批，
+之后才生成版本 manifest、更新 `latest` 并创建 GitHub Release。
 
 生产环境建议使用明确的版本标签或 SHA 标签，避免上游更新导致未经验证的自动升级。
 
@@ -637,7 +562,6 @@ services:
 │   ├── server/           # 主服务与管理员初始化入口
 │   ├── ydxianyu-cli/     # 面向 AI Agent 与运维脚本的命令行客户端
 │   ├── browser-install/   # Playwright Chromium 安装辅助程序
-│   ├── tray/              # Windows 托盘/macOS 菜单栏控制器
 │   ├── init-admin/       # 交互式管理员初始化工具
 │   ├── dbverify/         # 多数据库迁移和 CRUD 验证
 │   └── dbseed/           # Docker 功能测试数据种子
@@ -677,7 +601,7 @@ services:
 ├── frontend/             # React、TypeScript、Vite 前端
 ├── docs/                 # 专题文档和行为规范
 ├── skills/               # 随版本发布的 Agent 运营 Skill
-├── packaging/             # Linux systemd、Windows Inno Setup、macOS pkg
+├── packaging/             # npm CLI 分发（@ydisks/ydxianyu-cli）
 ├── scripts/              # Docker 与回归测试脚本
 └── Dockerfile.debian13   # 多阶段生产镜像
 ```

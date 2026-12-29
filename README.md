@@ -98,7 +98,6 @@ project. This project is an open-source third-party component that works with it
 | Notifications | Bark, DingTalk, Feishu, WeCom, Telegram, email, custom Webhooks, and the Agent event channel. |
 | AI Agent operation | `ydxianyu-cli` (`npm install -g @ydisks/ydxianyu-cli`, published with formal releases) and an operator Skill for shell-capable agents, signed agent event push, and per-token hourly write budgets with audit. See [AI Agent access](docs/wiki/AI-Agent-CLI.md). |
 | Storage and security | SQLite/MySQL/PostgreSQL, embedded Goose migrations, AES-256-GCM sensitive-field encryption, log redaction, and outbound-address validation. |
-| LAN access | Desktop installers can choose in System Settings whether other devices on the network may open the management page (local-only by default; applies after a service restart). |
 | Container deployment | PostgreSQL 17, health checks, persistent volumes, and multi-architecture GHCR images. |
 
 ## Architecture
@@ -200,47 +199,17 @@ go run ./cmd/server -init-admin -db data/xianyu_data.db -admin-password 'replace
 
 The frontend is embedded at build time through Go go:embed. Restart the Go service after rebuilding it.
 
-### Desktop packages
+### Release artifacts
 
-Desktop packages contain xianyu-server for the backend and Chromium, and xianyu-tray for the Windows tray or macOS
-menu bar. Packages include the matching Playwright driver and Chromium runtime; users do not need to download a
-second browser.
+Formal releases provide multi-architecture Docker images, standalone `ydxianyu-cli` archives and the operator Skill
+archive. Release tags use v1.2.3 format and must point to main. The release workflow builds and tests every native
+architecture, launches Chromium, checks /health, waits for production-release Environment approval, and then
+publishes Docker tags, SHA256SUMS and a GitHub Release.
 
-| Platform | Service | Controller | Data and logs |
-| --- | --- | --- | --- |
-| Windows | YdisksXianyuHelper Windows Service | xianyu-tray.exe | C:\ProgramData\YdisksXianyuHelper |
-| macOS | com.ydisks.xianyu-helper.server LaunchAgent | Ydisks闲鱼助手.app menu-bar program | ~/Library/Application Support/YdisksXianyuHelper and ~/Library/Logs/YdisksXianyuHelper |
-| Linux | ydisks-xianyu-helper.service systemd unit | No desktop tray | /var/lib/ydisks-xianyu-helper and /var/log/ydisks-xianyu-helper |
-
-Windows and macOS controllers show checking, starting, healthy, and stopping states; they can control the backend
-and open the log directory. Exiting the controller stops the backend first. Linux installation must run install.sh as
-root on the matching architecture and uses systemd. Uninstall retains /var/lib/ydisks-xianyu-helper by default.
-
-Formal releases provide Windows, macOS arm64/amd64, and Linux amd64/arm64 packages. Release tags use v1.2.3 format
-and must point to main. The release workflow builds and tests every native architecture, launches Chromium, checks
-/health, waits for production-release Environment approval, and then publishes packages, SHA256SUMS, Docker tags,
-and a GitHub Release. Windows and macOS signing requires the configured certificate Secrets; Linux does not.
-
-Local macOS packaging:
-
-~~~bash
-npm ci --prefix frontend
-npm run build --prefix frontend
-mkdir -p dist/macos/arm64
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-server ./cmd/server
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/browser-install ./cmd/browser-install
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/xianyu-tray ./cmd/tray
-go build -trimpath -ldflags='-s -w' -o dist/macos/arm64/ydxianyu-cli ./cmd/ydxianyu-cli
-packaging/macos/build-pkg.sh 0.0.0-local "$PWD/dist/macos" arm64
-~~~
-
-The packaging script prepares matching runtime files from the local Playwright cache when needed. Use amd64 for
-Intel macOS. Without a signing identity, the result is an unsigned pkg.
-
-The desktop first-run URL is http://127.0.0.1:59188. Set and confirm the administrator password in the web page.
-Source examples using -addr :59188 listen on all interfaces; restrict the port with a firewall, security group, or
-reverse proxy. Use -no-browser only when Chromium is unavailable; browser-fingerprint and token-slider features
-will then be unavailable.
+The first-run URL of a Docker deployment is http://127.0.0.1:59188 (or the host address you published). Set and
+confirm the administrator password in the web page. Source examples using -addr :59188 listen on all interfaces;
+restrict the port with a firewall, security group, or reverse proxy. Use -no-browser only when Chromium is
+unavailable; browser-fingerprint and token-slider features will then be unavailable.
 
 ## First use
 
@@ -309,7 +278,7 @@ ghcr.io/christ9038/ydisks-xianyu-helper:latest
 ~~~
 
 The dev branch publishes dev and sha-full-commit tags. A v1.2.3 tag publishes v1.2.3, 1.2.3, 1.2, latest, and
-sha-full-commit tags after all tests, native Chromium launches, health checks, desktop builds, and approval.
+sha-full-commit tags after all tests, native Chromium launches, health checks, and approval.
 
 ~~~bash
 docker compose up -d
@@ -342,7 +311,7 @@ load balancer for HTTPS and add -secure to the application command.
 
 ## Development
 
-Repository areas include cmd/server, cmd/browser-install, cmd/tray, cmd/init-admin, cmd/dbverify, and cmd/dbseed;
+Repository areas include cmd/server, cmd/browser-install, cmd/init-admin, cmd/dbverify, and cmd/dbseed;
 internal/account, agentclient (external Agent protocol), application, adapter, auth, automation, browser, chat,
 composition, db, deliverytemplate, engine, httpapi, keywordmatch, logging, netguard, notify, orderspec,
 reconciliation, renewal, server, uploadroot, webui, and xianyu (including the test-only MTOP platform simulator

@@ -7,7 +7,7 @@
 
 ## 推荐上线路径
 
-1. 选择部署方式：Docker Compose、Linux 安装包、Windows 安装包、macOS 安装包或源码运行。
+1. 选择部署方式：Docker Compose 或源码运行。
 2. Docker Compose 设置 `POSTGRES_*`、`DATABASE_URL`、`XIANYU_DATA_KEY` 和
    `XIANYU_ADMIN_PASSWORD`；其他方式启动服务后打开管理页面，在首次初始化页面填写密码。
 3. 设置并备份 `XIANYU_DATA_KEY`；默认管理员用户名为 `admin`。
@@ -21,22 +21,12 @@
 11. 建立通知渠道并绑定到账号；用测试通知验证。
 12. 用小额测试订单验证卡密发送和库存扣减；如果账号启用了“自动确认发货”，再确认平台状态随后变为已发货后，才开放正式商品。
 
-桌面安装包的管理地址是 `http://127.0.0.1:59188`。Windows 和 macOS 安装包自带后台服务、托盘/菜单栏
-控制器以及匹配架构的 Playwright driver、Chromium；Linux 安装包自带相同的浏览器 runtime，
-安装脚本只补齐系统依赖。桌面托盘退出前会先停止后台服务。
-
-管理后台侧边栏底部会显示当前运行版本和短提交号。源码运行默认显示 `dev`/`unknown`；正式安装包和
+管理后台侧边栏底部会显示当前运行版本和短提交号。源码运行默认显示 `dev`/`unknown`；
 Docker 镜像会显示构建时注入的版本与提交信息（提交号最多显示前 12 位；正式版本号形如 `1.2.3` 时显示为 `v1.2.3`）。
 
 管理后台适配手机：在桌面断点以下，底部导航栏提供仪表盘、聊天、账号、订单和“更多”（承载其余页面的抽屉），在线聊天一次只显示一个面板，订单按每单一张卡片展示，详见[新手入门](新手入门.zh-CN)。
 
 管理后台支持浅色与深色两种主题。侧边栏底部（移动端在“更多”抽屉内）的主题按钮会在“跟随系统”“浅色模式”“深色模式”之间循环切换，选择保存在当前浏览器中；“跟随系统”会随操作系统外观实时变化。两种主题的品牌蓝完全一致，深色模式的大面积背景为纯灰色。
-
-Windows 安装包注册 `YdisksXianyuHelper` 服务；macOS 安装包分别提供 Apple Silicon（arm64）和
-Intel（amd64）版本，并注册 `com.ydisks.xianyu-helper.server` 与
-`com.ydisks.xianyu-helper.tray` 两个 LaunchAgent。Linux 安装包按 amd64/arm64 分发，执行
-`sudo ./install.sh` 后注册 `ydisks-xianyu-helper.service`。三种独立安装包都在构建阶段准备匹配架构
-的 Chromium，不依赖 Debian 仓库版本。
 
 ## 先读这些页面
 

@@ -6,7 +6,7 @@ This Wiki is for operators of the management console. **New here? Follow the ste
 
 ## Recommended launch path
 
-1. Choose a deployment method: Docker Compose, a Linux package, a Windows package, a macOS package, or source execution.
+1. Choose a deployment method: Docker Compose or source execution.
 2. For Docker Compose, set `POSTGRES_*`, `DATABASE_URL`, `XIANYU_DATA_KEY`, and `XIANYU_ADMIN_PASSWORD`. For other methods, open the management page after starting the service and set the password on the first-run initialization page.
 3. Set and back up `XIANYU_DATA_KEY`; the default administrator username is `admin`.
 4. Use QR login in Account Management and confirm that the account is enabled and online.
@@ -19,15 +19,11 @@ This Wiki is for operators of the management console. **New here? Follow the ste
 11. Create and bind notification channels, then send a test notification.
 12. Use a low-value test order to verify card delivery and inventory deduction; when the account enables Automatic Shipping Confirmation, also verify that the platform status changes to shipped before listing real products.
 
-For desktop packages, the management URL is `http://127.0.0.1:59188`. Windows and macOS packages include the backend service, tray/menu-bar controller, and matching Playwright driver and Chromium. Linux packages include the same browser runtime and only add system dependencies during installation. The desktop controller stops the backend before it exits.
-
-The sidebar footer shows the running version and short commit ID. Source runs normally show `dev`/`unknown`; release packages and Docker images show build-injected version and commit information (the commit ID is shown with at most its first 12 characters; a release version such as `1.2.3` is displayed as `v1.2.3`).
+The sidebar footer shows the running version and short commit ID. Source runs normally show `dev`/`unknown`; Docker images show build-injected version and commit information (the commit ID is shown with at most its first 12 characters; a release version such as `1.2.3` is displayed as `v1.2.3`).
 
 The management UI adapts to phones: below the desktop breakpoint a bottom bar offers Dashboard, Chat, Accounts, Orders and More (a drawer with the remaining pages), Online Chat shows one pane at a time, and each order is a card. See the [Quick Start Guide](Quick-Start-Guide).
 
 The management UI supports light and dark themes. The theme button above the collapse button at the bottom of the sidebar (in the “More” drawer on mobile) cycles through Follow system, Light and Dark; the choice is remembered per browser, and Follow system changes live with the operating system. The brand blue is identical in both themes, and large background surfaces in dark mode are neutral gray.
-
-Windows registers the `YdisksXianyuHelper` service. macOS provides Apple Silicon (`arm64`) and Intel (`amd64`) packages and registers `com.ydisks.xianyu-helper.server` and `com.ydisks.xianyu-helper.tray`. Linux packages are distributed for `amd64` and `arm64`; `sudo ./install.sh` registers `ydisks-xianyu-helper.service`. All three package types prepare matching Chromium during the build and do not depend on a Debian repository browser.
 
 ## Read these pages first
 

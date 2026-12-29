@@ -17,11 +17,10 @@ Pick the easiest option for you:
 
 | Option | Best for | What to do |
 | --- | --- | --- |
-| Windows / macOS installer | Personal computer | Run the installer for your system and architecture. It installs the background service, a tray/menu-bar icon, and the browser the program needs. |
-| Linux package | Linux server | Extract the package and run `sudo ./install.sh`. |
 | Docker Compose | Server, production | Copy `.env.example` to `.env`, fill in the required values, and run `docker compose up -d`. |
+| Source execution | Development | Build the frontend, then run `go run ./cmd/server -addr :59188`. |
 
-Details, required environment variables, and database choices are in [Deployment and Database](Deployment-and-Database). Desktop packages listen on `http://127.0.0.1:59188` (this computer only); Docker and source runs listen on all interfaces by default, so restrict the port with a firewall if the server is public.
+Details, required environment variables, and database choices are in [Deployment and Database](Deployment-and-Database). Docker and source runs listen on all interfaces by default, so restrict the port with a firewall if the server is public.
 
 > **Back up `XIANYU_DATA_KEY` right away.** It encrypts saved Cookies, passwords, AI keys and notification credentials. Losing it, or changing it later, makes that data unreadable.
 

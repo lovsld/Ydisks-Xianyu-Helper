@@ -120,19 +120,6 @@ var tokenRules = []tokenRule{
 		pattern: regexp.MustCompile(`value: '[a-z_]+', label: '([^']+)'`),
 		docs:    []string{"AI、通知与运维.zh-CN.md", "AI-Notifications-and-Operations.md"},
 	},
-	{
-		name:    "桌面安装包服务标识必须出现在部署页",
-		sources: []string{"packaging/macos/*.plist.template"},
-		pattern: regexp.MustCompile(`<key>Label</key><string>([^<]+)</string>`),
-		docs:    []string{"部署与数据库.zh-CN.md", "Deployment-and-Database.md"},
-	},
-	{
-		name:    "Linux 服务单元名称必须出现在部署页",
-		sources: []string{"packaging/linux/install.sh"},
-		pattern: regexp.MustCompile(`(?m)^APP_NAME="([^"]+)"`),
-		docs:    []string{"部署与数据库.zh-CN.md", "Deployment-and-Database.md"},
-		format:  "%s.service",
-	},
 }
 
 // numberRules 是全部数值一致性规则；关键词取自文档里该数值所在句子的稳定词汇。

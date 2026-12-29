@@ -150,43 +150,6 @@ func TestCheckParity(t *testing.T) {
 	}
 }
 
-// linuxFixture 写入 Linux 打包夹具；user 是单元里 User/Group 的值。
-func linuxFixture(t *testing.T, root, user string) {
-	t.Helper()
-	writeFile(t, root, "packaging/linux/install.sh", "APP_NAME=\"app\"\n")
-	writeFile(t, root, "packaging/linux/ydisks-xianyu-helper.service",
-		"User="+user+"\nGroup="+user+"\nWorkingDirectory=/var/lib/app\nEnvironmentFile=/etc/app/config.env\nReadWritePaths=/var/log/app\nExecStart=/opt/app/xianyu-server\n")
-}
-
-// TestCheckLinuxPackaging 覆盖一致、用户不一致、缺少 Group、缺少 APP_NAME 与文件缺失。
-func TestCheckLinuxPackaging(t *testing.T) {
-	// root 是临时仓库根。
-	root := t.TempDir()
-	// got 是每次检查的违规，逐步复用。
-	var got []string
-	// err 是每次检查的执行失败原因，逐步复用。
-	var err error
-	linuxFixture(t, root, "app")
-	if got, err = checkLinuxPackaging(root); err != nil || len(got) != 0 {
-		t.Fatalf("一致时不应报告: %v %v", got, err)
-	}
-	linuxFixture(t, root, "other")
-	if got, _ = checkLinuxPackaging(root); len(got) != 2 {
-		t.Fatalf("User 与 Group 都应报告: %v", got)
-	}
-	writeFile(t, root, "packaging/linux/ydisks-xianyu-helper.service", "User=app\n")
-	if got, _ = checkLinuxPackaging(root); len(got) < 2 {
-		t.Fatalf("缺少 Group 与路径应报告: %v", got)
-	}
-	writeFile(t, root, "packaging/linux/install.sh", "x\n")
-	if got, _ = checkLinuxPackaging(root); len(got) != 1 {
-		t.Fatalf("缺少 APP_NAME 应报告: %v", got)
-	}
-	if _, err = checkLinuxPackaging(t.TempDir()); err == nil {
-		t.Fatal("文件缺失必须报错")
-	}
-}
-
 // TestCheckRepository 对真实仓库运行完整检查，保证规则表与当前文档同步。
 func TestCheckRepository(t *testing.T) {
 	// violations、err 是完整检查结果。

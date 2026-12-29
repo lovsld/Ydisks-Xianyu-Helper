@@ -105,7 +105,7 @@ Deletion cannot be undone and does not create sold records. Cards taken by autom
 [Ydisks Drive Assistant](https://www.ydisks.com/drive-assistant) is the official Ydisks tool for managing Quark, Baidu and Xunlei drive resources; full functionality needs a subscription. This project is an open-source third-party component that works with it. Drive Assistant 1.1.1 or later can turn share links into virtual products in bulk and upload them to this project. See the [video tutorial](https://www.bilibili.com/video/BV1EzUkz4EVT/) (Chinese).
 
 1. **Collect share links**: in Drive Assistant, click 导出为虚拟商品 (export as virtual products) in the bulk share results, 我的分享 (my shares) or the transfer history.
-2. **Set up products**: export to 本地资源库 (resource library) and give each link a title, price and images. This step needs the desktop version.
+2. **Set up products**: export to 本地资源库 (resource library) and give each link a title, price and images.
 3. **Automated delivery**: click 直传闲鱼助手 (upload to Xianyu Helper) and either write the link and access code into the card or use a delivery template. Each product gets one card group and one library template.
 4. **Publish**: in this project's [resource library](Resource-Library), select the uploaded products and click 发布所选 (publish selected).
 
