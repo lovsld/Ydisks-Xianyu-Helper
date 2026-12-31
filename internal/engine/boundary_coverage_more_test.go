@@ -324,9 +324,9 @@ func TestEngineCoversWSRecorderCallbackAndNestedMessageID(t *testing.T) {
 	}
 	callback("in", "raw", "{}", "ok", "")
 	callback("out", "raw-2", "{}", "ok", "")
-	// message 保存队列中首条报文，验证业务字段没有在回调边界丢失。
+	// message 保存队列中首条报文，验证业务字段没有在回调边界丢失；raw_text 已停用，应为空。
 	message := <-recorder.queue
-	if message.CookieID != "account" || message.Direction != "in" || message.RawText != "raw" {
+	if message.CookieID != "account" || message.Direction != "in" || message.RawText != "" {
 		t.Fatalf("报文回调结果=%+v", message)
 	}
 	// nestedID 保存从 JSON 字符串嵌套信封中解析出的消息 ID。
