@@ -208,7 +208,7 @@ func orderDTOFromOrder(order *orderapp.Order, item *orderapp.ItemInfo) orderDTO 
 		Quantity: order.Quantity, Amount: order.Amount, OrderStatus: status, Status: status,
 		CookieID: order.CookieID, IsBargain: order.IsBargain, SystemShipped: order.SystemShipped,
 		PriceAdjusted: order.PriceAdjusted,
-		ReceiverName: order.ReceiverName, ReceiverPhone: order.ReceiverPhone,
+		ReceiverName:  order.ReceiverName, ReceiverPhone: order.ReceiverPhone,
 		ReceiverAddress: order.ReceiverAddress, ReceiverCity: order.ReceiverCity,
 		CreatedAt: normalizeOrderTimestamp(order.CreatedAt), UpdatedAt: normalizeOrderTimestamp(order.UpdatedAt),
 	}

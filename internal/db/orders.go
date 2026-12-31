@@ -31,27 +31,27 @@ const maxOrderUpsertRetryDelay = 16 * time.Millisecond
 
 // Order 对应 orders 表。
 type Order struct {
-	OrderID             string
-	ItemID              string
-	BuyerID             string
-	SpecName            string
-	SpecValue           string
-	Quantity            string
-	Amount              string
-	OrderStatus         string
-	CookieID            string
-	IsBargain           int
-	ReceiverName        string
-	ReceiverPhone       string
-	ReceiverAddr        string
-	ReceiverCity        string
-	Version             int
-	ChatID              string
-	SystemShipped       bool
+	OrderID       string
+	ItemID        string
+	BuyerID       string
+	SpecName      string
+	SpecValue     string
+	Quantity      string
+	Amount        string
+	OrderStatus   string
+	CookieID      string
+	IsBargain     int
+	ReceiverName  string
+	ReceiverPhone string
+	ReceiverAddr  string
+	ReceiverCity  string
+	Version       int
+	ChatID        string
+	SystemShipped bool
 	// PriceAdjusted 表示该订单在付款前被卖家改过价（本系统手动改价、拍下改价规则或 AI 议价均写入）；
 	// 付款后自动发货门禁据此拒绝自动发货，订单转人工发货。
-	PriceAdjusted bool
-	PaidAt        string
+	PriceAdjusted       bool
+	PaidAt              string
 	ShippedAt           string
 	CompletedAt         string
 	BuyerReviewedAt     string
