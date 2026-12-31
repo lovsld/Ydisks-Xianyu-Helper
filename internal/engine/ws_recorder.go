@@ -55,10 +55,10 @@ func (r *wsRecorder) callback() func(direction, rawText, parsedJSON, parseStatus
 		return nil
 	}
 	return func(direction, rawText, parsedJSON, parseStatus, errMsg string) {
-		// message 是当前待写入的 WebSocket 诊断报文。
 		// rawText 不落库：原文没有任何读取方，唯一读者只取 parsed_json，
 		// 而 decrypted 分支会对同步包里每个条目重复写同一份原文，长期累积成表膨胀。
 		_ = rawText
+		// message 是当前待写入的 WebSocket 诊断报文。
 		message := db.WSMessage{
 			CookieID:    r.cookieID,
 			Direction:   direction,
