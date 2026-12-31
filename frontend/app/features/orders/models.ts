@@ -121,6 +121,8 @@ export interface Order {
   status: OrderStatus;
   /** 服务端原始订单状态。 */
   order_status?: OrderStatus;
+  /** 订单付款前是否已被改价；为 true 时需人工发货。 */
+  price_adjusted?: boolean;
   /** 收货人姓名。 */
   receiver_name?: string;
   /** 收货人电话。 */
@@ -192,6 +194,8 @@ export interface OrderDTOResponse {
   is_bargain: number;
   /** 是否系统发货。 */
   system_shipped: boolean;
+  /** 订单付款前是否已被改价；为 true 时自动发货门禁不再发货，需人工发货。 */
+  price_adjusted: boolean;
   /** 收货人姓名。 */
   receiver_name: string;
   /** 收货人电话。 */

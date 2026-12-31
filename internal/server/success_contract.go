@@ -282,6 +282,8 @@ type orderDTO struct {
 	IsBargain int `json:"is_bargain"`
 	// SystemShipped 表示是否由系统完成发货。
 	SystemShipped bool `json:"system_shipped"`
+	// PriceAdjusted 表示订单付款前已被改价；为 true 时自动发货门禁不再发货，需人工发货。
+	PriceAdjusted bool `json:"price_adjusted"`
 	// ReceiverName 是收货人姓名。
 	ReceiverName string `json:"receiver_name"`
 	// ReceiverPhone 是收货人电话。

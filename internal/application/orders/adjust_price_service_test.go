@@ -118,6 +118,10 @@ func TestAdjustPriceSuccessWritesAmountAndSyncsCookie(t *testing.T) {
 	if repository.upsertID != "o1" || repository.upsertOptions.Amount != "8.50" || repository.upsertOptions.OrderStatus != "processing" || repository.upsertOptions.Quantity != "2" || repository.upsertOptions.ChatID != "chat" {
 		t.Fatalf("本地写入=%+v", repository.upsertOptions)
 	}
+	// 改价成功后必须写入订单改价标记，付款后自动发货门禁据此转人工发货。
+	if repository.upsertOptions.PriceAdjusted == nil || !*repository.upsertOptions.PriceAdjusted {
+		t.Fatalf("本地写入应置位改价标记: %+v", repository.upsertOptions)
+	}
 }
 
 // TestAdjustPriceAcceptsPlatformPendingAliases 验证旧数字状态码 1 同样视为未付款。

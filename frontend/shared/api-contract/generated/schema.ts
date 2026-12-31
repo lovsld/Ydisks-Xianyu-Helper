@@ -4872,6 +4872,7 @@ export interface components {
             cookie_id: string;
             is_bargain?: number;
             system_shipped?: boolean;
+            price_adjusted?: boolean;
             receiver_name?: string;
             receiver_phone?: string;
             receiver_address?: string;

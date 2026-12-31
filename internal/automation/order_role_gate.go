@@ -198,13 +198,18 @@ func isPendingShipOrder(order *db.Order) bool {
 
 // paidDeliveryBlockedReason 判断订单是否已被证明不应再执行付款发货，返回空字符串表示可以继续。
 // 付款 WebSocket 事件本身不写入 pending_ship，订单状态可能仍是 unknown 或 processing，因此这里只拦截已发货、已完成、
-// 已取消、退款中、部分发货（partial_success、partial_pending_finalize，再发卡会重复交付）和系统已发货的订单，不要求状态必须等于待发货；订单为 nil（本地尚无记录）时放行，由后续规则与幂等键兜底。
+// 已取消、退款中、部分发货（partial_success、partial_pending_finalize，再发卡会重复交付）、系统已发货和付款前已被改价的订单，
+// 不要求状态必须等于待发货；订单为 nil（本地尚无记录）时放行，由后续规则与幂等键兜底。
 func paidDeliveryBlockedReason(order *db.Order) string {
 	if order == nil {
 		return ""
 	}
 	if order.SystemShipped {
 		return "system_shipped"
+	}
+	// 改价订单的付款发货由 Center.paidPriceAdjustedBlocked 通知人工发货；这里拦截续跑与重复事件，避免已建运行继续自动发卡。
+	if order.PriceAdjusted {
+		return reasonOrderPriceAdjusted
 	}
 	// status 是归一后的订单状态，用于判断是否已越过待发货阶段。
 	status := db.NormalizeOrderStatus(strings.TrimSpace(order.OrderStatus))
@@ -215,6 +220,9 @@ func paidDeliveryBlockedReason(order *db.Order) string {
 		return ""
 	}
 }
+
+// reasonOrderPriceAdjusted 表示订单在付款前被卖家改过价；改价订单不再自动发货，转由人工完整发货或仅修改闲鱼发货状态。
+const reasonOrderPriceAdjusted = "order_price_adjusted"
 
 // reasonOrderAmountNotPositive 表示订单成交金额为 0、负数或无法识别；服务类预约单没有真实物流订单，不得自动发货。
 const reasonOrderAmountNotPositive = "order_amount_not_positive"

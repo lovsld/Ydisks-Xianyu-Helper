@@ -13141,6 +13141,7 @@ components:
         cookie_id: {type: string}
         is_bargain: {type: integer}
         system_shipped: {type: boolean}
+        price_adjusted: {type: boolean}
         receiver_name: {type: string}
         receiver_phone: {type: string}
         receiver_address: {type: string}

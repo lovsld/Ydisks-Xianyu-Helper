@@ -134,6 +134,7 @@ func (a *AutomationRules) PendingShipOrdersWithoutPaidRunAfter(ctx context.Conte
 	rows, err := a.DB.QueryContext(ctx, `
 SELECT order_id,item_id,buyer_id,spec_name,spec_value,quantity,amount,order_status,cookie_id,is_bargain,
        receiver_name,receiver_phone,receiver_address,receiver_city,version,chat_id,system_shipped,
+       COALESCE(price_adjusted,0),
        COALESCE(paid_at,''),COALESCE(shipped_at,''),COALESCE(completed_at,''),
        COALESCE(buyer_reviewed_at,''),COALESCE(last_review_request_at,''),review_request_count,
        created_at,updated_at
@@ -142,6 +143,7 @@ WHERE o.order_status IN `+pendingShipStatusSQLList()+`
    AND o.deleted_at IS NULL
    AND COALESCE(o.chat_id,'')<>''
    AND COALESCE(o.system_shipped,0)=0
+   AND COALESCE(o.price_adjusted,0)=0
 	   AND (o.is_bargain=0 OR EXISTS (SELECT 1 FROM bargain_free_shipping_stages bfs
 	                                  WHERE bfs.order_id=o.order_id AND bfs.cookie_id=o.cookie_id AND bfs.status IN ('ready','succeeded')))
    AND NOT EXISTS (SELECT 1 FROM automation_runs r
@@ -165,15 +167,15 @@ WHERE o.order_status IN `+pendingShipStatusSQLList()+`
 	for rows.Next() {
 		// ord 用于本次流程后续判断的ord
 		var ord Order
-		// isBargain、version、sysShipped 用于本次流程后续判断的isBargain、version、sysShipped
-		var isBargain, version, sysShipped int
+		// isBargain、version、sysShipped、priceAdjusted 用于本次流程后续判断的isBargain、version、sysShipped、priceAdjusted
+		var isBargain, version, sysShipped, priceAdjusted int
 		// itemID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID 保存商品ID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID，供当前处理流程使用
 		var itemID, buyerID, specName, specValue, qty, amount, status, cookieID,
 			receiverName, receiverPhone, receiverAddr, receiverCity, chatID sql.NullString
 		if // err 用于本次流程后续判断的err
 		err := rows.Scan(&ord.OrderID, &itemID, &buyerID, &specName, &specValue, &qty, &amount,
 			&status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr,
-			&receiverCity, &version, &chatID, &sysShipped, &ord.PaidAt,
+			&receiverCity, &version, &chatID, &sysShipped, &priceAdjusted, &ord.PaidAt,
 			&ord.ShippedAt, &ord.CompletedAt, &ord.BuyerReviewedAt, &ord.LastReviewRequestAt,
 			&ord.ReviewRequestCount, &ord.CreatedAt, &ord.UpdatedAt); err != nil {
 			return nil, err
@@ -194,6 +196,7 @@ WHERE o.order_status IN `+pendingShipStatusSQLList()+`
 		ord.IsBargain = isBargain
 		ord.Version = version
 		ord.SystemShipped = sysShipped != 0
+		ord.PriceAdjusted = priceAdjusted != 0
 		out = append(out, ord)
 	}
 	return out, rows.Err()
@@ -256,6 +259,7 @@ func (a *AutomationRules) PendingShipResumableRunsAfter(ctx context.Context, aft
 	rows, err := a.DB.QueryContext(ctx, `
 SELECT o.order_id,o.item_id,o.buyer_id,o.spec_name,o.spec_value,o.quantity,o.amount,o.order_status,o.cookie_id,o.is_bargain,
        o.receiver_name,o.receiver_phone,o.receiver_address,o.receiver_city,o.version,o.chat_id,o.system_shipped,
+       COALESCE(o.price_adjusted,0),
        COALESCE(o.paid_at,''),COALESCE(o.shipped_at,''),COALESCE(o.completed_at,''),
        COALESCE(o.buyer_reviewed_at,''),COALESCE(o.last_review_request_at,''),o.review_request_count,
        o.created_at,o.updated_at,
@@ -299,15 +303,15 @@ WHERE o.order_status IN `+pendingShipStatusSQLList()+`
 	for rows.Next() {
 		// candidate 保存当前行的订单事实与运行检查点。
 		var candidate PendingShipResume
-		// isBargain、version、sysShipped 保存订单行的整型事实字段。
-		var isBargain, version, sysShipped, hasProof int
+		// isBargain、version、sysShipped、priceAdjusted、hasProof 保存订单行的整型事实字段。
+		var isBargain, version, sysShipped, priceAdjusted, hasProof int
 		// 以下 NullString 保存可能为空的订单文本字段。
 		var itemID, buyerID, specName, specValue, qty, amount, status, cookieID,
 			receiverName, receiverPhone, receiverAddr, receiverCity, chatID sql.NullString
 		// err 保存本行扫描错误；非空时交由调用方决定是否重试整轮查询。
 		if err := rows.Scan(&candidate.Order.OrderID, &itemID, &buyerID, &specName, &specValue, &qty, &amount,
 			&status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr,
-			&receiverCity, &version, &chatID, &sysShipped, &candidate.Order.PaidAt,
+			&receiverCity, &version, &chatID, &sysShipped, &priceAdjusted, &candidate.Order.PaidAt,
 			&candidate.Order.ShippedAt, &candidate.Order.CompletedAt, &candidate.Order.BuyerReviewedAt,
 			&candidate.Order.LastReviewRequestAt, &candidate.Order.ReviewRequestCount,
 			&candidate.Order.CreatedAt, &candidate.Order.UpdatedAt,
@@ -331,6 +335,7 @@ WHERE o.order_status IN `+pendingShipStatusSQLList()+`
 		candidate.Order.IsBargain = isBargain
 		candidate.Order.Version = version
 		candidate.Order.SystemShipped = sysShipped != 0
+		candidate.Order.PriceAdjusted = priceAdjusted != 0
 		out = append(out, candidate)
 	}
 	return out, rows.Err()

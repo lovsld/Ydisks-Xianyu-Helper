@@ -246,4 +246,17 @@ describe('OrderList 页面组合行为', /* 当前回调验证订单筛选、编
     fireEvent.click(screen.getByTitle('查看详情'));
     expect(await screen.findByRole('button', { name: '补发评价赠品' })).toBeTruthy();
   });
+
+  test('改价订单在列表和详情显示需人工发货标记', /* 验证改价标记按订单字段显示。 */ async () => {
+    orderListMocks.orders = [{ ...orderFixture, price_adjusted: true }];
+    render(<OrderList ownershipReviewSection={OwnershipReviewSection} reviewGiftSection={ReviewGiftSection} />);
+    expect(screen.getAllByText('已改价').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTitle('查看详情'));
+    expect(await screen.findByText('已改价 · 需人工发货')).toBeTruthy();
+    cleanup();
+
+    orderListMocks.orders = [{ ...orderFixture }];
+    render(<OrderList ownershipReviewSection={OwnershipReviewSection} reviewGiftSection={ReviewGiftSection} />);
+    expect(screen.queryByText('已改价')).toBeNull();
+  });
 });

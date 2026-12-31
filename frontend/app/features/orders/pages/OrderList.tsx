@@ -193,6 +193,14 @@ const OrderList: React.FC<OrderListProps> = ({ ownershipReviewSection: Ownership
                   </td>
                   <td className="px-3 text-right lg:table-cell lg:px-6 lg:py-5 lg:text-left">
                     <StatusBadge status={order.status} />
+                    {order.price_adjusted && (
+                        <span
+                            className="ml-2 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700"
+                            title="订单经过改价，买家付款后不自动发货，请人工发货"
+                        >
+                            已改价
+                        </span>
+                    )}
                   </td>
                   <td className="col-span-2 flex flex-wrap items-center justify-end gap-y-2 border-t border-gray-50 px-3 pt-3 lg:table-cell lg:border-0 lg:px-6 lg:py-5 lg:text-right">
                     {order.status === 'pending_ship' && (
@@ -317,6 +325,11 @@ const OrderList: React.FC<OrderListProps> = ({ ownershipReviewSection: Ownership
                   <div>
                     <div className="text-xs text-gray-500 mb-1">状态</div>
                     <StatusBadge status={selectedOrder.status} />
+                    {selectedOrder.price_adjusted && (
+                        <div className="mt-1 text-xs font-bold text-amber-700" title="订单经过改价，买家付款后不自动发货，请人工发货">
+                            已改价 · 需人工发货
+                        </div>
+                    )}
                   </div>
                   <div>
                     <div className="text-xs text-gray-500 mb-1">实付金额</div>

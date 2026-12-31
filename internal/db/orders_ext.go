@@ -25,6 +25,8 @@ type OrderRow struct {
 	CookieID      string
 	IsBargain     int
 	SystemShipped bool
+	// PriceAdjusted 表示订单付款前已被改价；列表与详情接口据此展示"需人工发货"标记。
+	PriceAdjusted bool
 	ReceiverName  string
 	ReceiverPhone string
 	ReceiverAddr  string
@@ -101,7 +103,7 @@ func (o *Orders) ListForUser(ctx context.Context, f OrderListFilter) ([]OrderRow
 	rows, err := o.DB.QueryContext(ctx,
 		`SELECT o.order_id, o.item_id, COALESCE(i.item_title,''), COALESCE(i.item_detail,''),
 		        o.buyer_id, o.spec_name, o.spec_value, o.quantity, o.amount,
-		        o.order_status, o.cookie_id, o.is_bargain, o.system_shipped,
+		        o.order_status, o.cookie_id, o.is_bargain, o.system_shipped, COALESCE(o.price_adjusted,0),
 		        o.receiver_name, o.receiver_phone, o.receiver_address, o.receiver_city,
 		        o.created_at, o.updated_at
 		   FROM orders o
@@ -121,11 +123,11 @@ func (o *Orders) ListForUser(ctx context.Context, f OrderListFilter) ([]OrderRow
 		var r OrderRow
 		// itemID、itemTitle、itemDetail、buyerID、specName、specValue、qty、amount、receiverName、receiverPhone、receiverAddr、receiverCity 保存商品ID、itemTitle、itemDetail、buyerID、specName、specValue、qty、amount、receiverName、receiverPhone、receiverAddr、receiverCity，供当前处理流程使用
 		var itemID, itemTitle, itemDetail, buyerID, specName, specValue, qty, amount, receiverName, receiverPhone, receiverAddr, receiverCity sql.NullString
-		// isBargain、sysShipped 用于本次流程后续判断的isBargain、sysShipped
-		var isBargain, sysShipped int
+		// isBargain、sysShipped、priceAdjusted 用于本次流程后续判断的isBargain、sysShipped、priceAdjusted
+		var isBargain, sysShipped, priceAdjusted int
 		if // err 用于本次流程后续判断的err
 		err := rows.Scan(&r.OrderID, &itemID, &itemTitle, &itemDetail, &buyerID, &specName, &specValue, &qty, &amount,
-			&r.OrderStatus, &r.CookieID, &isBargain, &sysShipped, &receiverName, &receiverPhone, &receiverAddr,
+			&r.OrderStatus, &r.CookieID, &isBargain, &sysShipped, &priceAdjusted, &receiverName, &receiverPhone, &receiverAddr,
 			&receiverCity, &r.CreatedAt, &r.UpdatedAt); err != nil {
 			return nil, 0, err
 		}
@@ -139,6 +141,7 @@ func (o *Orders) ListForUser(ctx context.Context, f OrderListFilter) ([]OrderRow
 		r.Amount = amount.String
 		r.IsBargain = isBargain
 		r.SystemShipped = sysShipped != 0
+		r.PriceAdjusted = priceAdjusted != 0
 		r.ReceiverName = receiverName.String
 		r.ReceiverPhone = receiverPhone.String
 		r.ReceiverAddr = receiverAddr.String
@@ -355,7 +358,7 @@ func (o *Orders) ByCookiePage(ctx context.Context, cookieID string, limit, offse
 	// rows、err 用于本次流程后续判断的rows、err
 	rows, err := o.DB.QueryContext(ctx,
 		`SELECT order_id, item_id, buyer_id, spec_name, spec_value, quantity, amount,
-		        order_status, is_bargain, system_shipped, receiver_name, receiver_phone,
+		        order_status, is_bargain, system_shipped, COALESCE(price_adjusted,0), receiver_name, receiver_phone,
 		        receiver_address, receiver_city, created_at, updated_at
 		 FROM orders WHERE cookie_id=? AND deleted_at IS NULL ORDER BY created_at DESC,order_id DESC LIMIT ? OFFSET ?`, cookieID, limit, offset)
 	if err != nil {
@@ -372,7 +375,7 @@ func (o *Orders) ByCookieCursor(ctx context.Context, cookieID string, limit int,
 	}
 	// query 保存按复合游标扫描订单的 SQL。
 	query := `SELECT order_id, item_id, buyer_id, spec_name, spec_value, quantity, amount,
-		        order_status, is_bargain, system_shipped, receiver_name, receiver_phone,
+		        order_status, is_bargain, system_shipped, COALESCE(price_adjusted,0), receiver_name, receiver_phone,
 		        receiver_address, receiver_city, created_at, updated_at
 		 FROM orders WHERE cookie_id=? AND deleted_at IS NULL`
 	// args 保存游标查询参数。
@@ -413,11 +416,11 @@ func scanOrderRows(rows *sql.Rows, cookieID string) ([]OrderRow, error) {
 		var r OrderRow
 		// itemID、buyerID、specName、specValue、qty、amount、receiverName、receiverPhone、receiverAddr、receiverCity 保存商品ID、buyerID、specName、specValue、qty、amount、receiverName、receiverPhone、receiverAddr、receiverCity，供当前处理流程使用
 		var itemID, buyerID, specName, specValue, qty, amount, receiverName, receiverPhone, receiverAddr, receiverCity sql.NullString
-		// isBargain、sysShipped 用于本次流程后续判断的isBargain、sysShipped
-		var isBargain, sysShipped int
+		// isBargain、sysShipped、priceAdjusted 用于本次流程后续判断的isBargain、sysShipped、priceAdjusted
+		var isBargain, sysShipped, priceAdjusted int
 		if // err 用于本次流程后续判断的err
 		err := rows.Scan(&r.OrderID, &itemID, &buyerID, &specName, &specValue, &qty, &amount,
-			&r.OrderStatus, &isBargain, &sysShipped, &receiverName, &receiverPhone, &receiverAddr,
+			&r.OrderStatus, &isBargain, &sysShipped, &priceAdjusted, &receiverName, &receiverPhone, &receiverAddr,
 			&receiverCity, &r.CreatedAt, &r.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -429,6 +432,7 @@ func scanOrderRows(rows *sql.Rows, cookieID string) ([]OrderRow, error) {
 		r.Amount = amount.String
 		r.IsBargain = isBargain
 		r.SystemShipped = sysShipped != 0
+		r.PriceAdjusted = priceAdjusted != 0
 		r.ReceiverName = receiverName.String
 		r.ReceiverPhone = receiverPhone.String
 		r.ReceiverAddr = receiverAddr.String

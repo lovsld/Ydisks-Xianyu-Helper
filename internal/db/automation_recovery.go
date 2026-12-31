@@ -522,6 +522,7 @@ func (a *AutomationRules) DueReviewRequestOrdersAfter(ctx context.Context, after
 	rows, err := a.DB.QueryContext(ctx, `
 SELECT order_id,item_id,buyer_id,spec_name,spec_value,quantity,amount,order_status,cookie_id,is_bargain,
        receiver_name,receiver_phone,receiver_address,receiver_city,version,chat_id,system_shipped,
+       COALESCE(price_adjusted,0),
        COALESCE(paid_at,''),COALESCE(shipped_at,''),COALESCE(completed_at,''),
        COALESCE(buyer_reviewed_at,''),COALESCE(last_review_request_at,''),review_request_count,
        created_at,updated_at
@@ -546,8 +547,8 @@ WHERE (o.system_shipped=1 OR COALESCE(o.completed_at,'')<>'')
 	for rows.Next() {
 		// ord 用于本次流程后续判断的ord
 		var ord Order
-		// isBargain、version、sysShipped 用于本次流程后续判断的isBargain、version、sysShipped
-		var isBargain, version, sysShipped int
+		// isBargain、version、sysShipped、priceAdjusted 用于本次流程后续判断的isBargain、version、sysShipped、priceAdjusted
+		var isBargain, version, sysShipped, priceAdjusted int
 		// orders 表的可空 TEXT 列必须用 NullString 扫描，旧库数据可能为 NULL
 		// （spec_name/spec_value 等在 init schema 中无 NOT NULL 约束）。
 		// itemID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID 保存商品ID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID，供当前处理流程使用
@@ -556,7 +557,7 @@ WHERE (o.system_shipped=1 OR COALESCE(o.completed_at,'')<>'')
 		if // err 用于本次流程后续判断的err
 		err := rows.Scan(&ord.OrderID, &itemID, &buyerID, &specName, &specValue, &qty, &amount,
 			&status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr,
-			&receiverCity, &version, &chatID, &sysShipped, &ord.PaidAt,
+			&receiverCity, &version, &chatID, &sysShipped, &priceAdjusted, &ord.PaidAt,
 			&ord.ShippedAt, &ord.CompletedAt, &ord.BuyerReviewedAt, &ord.LastReviewRequestAt,
 			&ord.ReviewRequestCount, &ord.CreatedAt, &ord.UpdatedAt); err != nil {
 			return nil, err
@@ -577,6 +578,7 @@ WHERE (o.system_shipped=1 OR COALESCE(o.completed_at,'')<>'')
 		ord.IsBargain = isBargain
 		ord.Version = version
 		ord.SystemShipped = sysShipped != 0
+		ord.PriceAdjusted = priceAdjusted != 0
 		out = append(out, ord)
 	}
 	return out, rows.Err()

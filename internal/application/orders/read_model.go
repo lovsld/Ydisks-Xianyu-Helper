@@ -32,6 +32,8 @@ type OrderRow struct {
 	IsBargain int
 	// SystemShipped 表示是否由系统确认发货。
 	SystemShipped bool
+	// PriceAdjusted 表示订单付款前已被改价，自动发货门禁据此转人工发货。
+	PriceAdjusted bool
 	// ReceiverName 是收货人姓名。
 	ReceiverName string
 	// ReceiverPhone 是收货人电话。
@@ -82,6 +84,8 @@ type Order struct {
 	ChatID string
 	// SystemShipped 表示是否由系统确认发货。
 	SystemShipped bool
+	// PriceAdjusted 表示订单付款前已被改价，自动发货门禁据此转人工发货。
+	PriceAdjusted bool
 	// PaidAt 是订单付款时间文本。
 	PaidAt string
 	// ShippedAt 是订单发货时间文本。

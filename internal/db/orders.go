@@ -48,7 +48,10 @@ type Order struct {
 	Version             int
 	ChatID              string
 	SystemShipped       bool
-	PaidAt              string
+	// PriceAdjusted 表示该订单在付款前被卖家改过价（本系统手动改价、拍下改价规则或 AI 议价均写入）；
+	// 付款后自动发货门禁据此拒绝自动发货，订单转人工发货。
+	PriceAdjusted bool
+	PaidAt        string
 	ShippedAt           string
 	CompletedAt         string
 	BuyerReviewedAt     string
@@ -449,6 +452,9 @@ func orderUpsertAssignments(opts OrderUpsertOpts) ([]string, []any) {
 	if opts.IsBargain != nil {
 		add("is_bargain", boolToInt(*opts.IsBargain), true)
 	}
+	if opts.PriceAdjusted != nil {
+		add("price_adjusted", boolToInt(*opts.PriceAdjusted), true)
+	}
 	add("chat_id", opts.ChatID, opts.ChatID != "")
 	add("item_id", opts.ItemID, opts.ItemID != "")
 	add("buyer_id", opts.BuyerID, opts.BuyerID != "")
@@ -545,6 +551,8 @@ type OrderUpsertOpts struct {
 	ChatID        string
 	IsBargain     *bool
 	SystemShipped *bool
+	// PriceAdjusted 仅在调用方明确写入改价标记时非 nil；订单同步等历史批量写入保持 nil，不得清除已有标记。
+	PriceAdjusted *bool
 	// PlatformSnapshot 表示 OrderStatus 是刚从闲鱼订单列表或详情读取的平台当前状态，而非可能迟到的事件推断；
 	// 只有平台快照能把“退款中”恢复为“待发货”或改写已取消订单，规则见 shouldUpdateOrderStatus。
 	PlatformSnapshot bool
@@ -606,7 +614,7 @@ func (o *Orders) findByIDs(ctx context.Context, accountFilter *string, orderIDs 
 		}
 		// query 保存当前批量订单查询 SQL。
 		query := `SELECT order_id,item_id,buyer_id,quantity,amount,order_status,cookie_id,is_bargain,
-		        receiver_name,receiver_phone,receiver_address,receiver_city,created_at
+		        receiver_name,receiver_phone,receiver_address,receiver_city,COALESCE(price_adjusted,0),created_at
 		 FROM orders WHERE order_id IN (` + strings.Join(placeholders, ",") + `) AND deleted_at IS NULL`
 		if accountFilter != nil {
 			query += ` AND cookie_id=?`
@@ -623,13 +631,15 @@ func (o *Orders) findByIDs(ctx context.Context, accountFilter *string, orderIDs 
 			var orderIDValue, itemID, buyerID, quantity, amount, status, cookieID, receiverName, receiverPhone, receiverAddr, receiverCity, createdAt sql.NullString
 			// isBargain 保存当前订单砍价标记。
 			var isBargain sql.NullInt64
+			// priceAdjusted 保存当前订单改价标记的数据库整数值，非零表示付款前已被改价。
+			var priceAdjusted int
 			// scanErr 保存当前订单行扫描错误。
-			if scanErr := rows.Scan(&orderIDValue, &itemID, &buyerID, &quantity, &amount, &status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr, &receiverCity, &createdAt); scanErr != nil {
+			if scanErr := rows.Scan(&orderIDValue, &itemID, &buyerID, &quantity, &amount, &status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr, &receiverCity, &priceAdjusted, &createdAt); scanErr != nil {
 				_ = rows.Close()
 				return nil, scanErr
 			}
 			// rowOrder 保存当前结果集扫描出的订单。
-			rowOrder := &Order{OrderID: orderIDValue.String, ItemID: itemID.String, BuyerID: buyerID.String, Quantity: quantity.String, Amount: amount.String, OrderStatus: status.String, CookieID: cookieID.String, IsBargain: int(isBargain.Int64), ReceiverName: receiverName.String, ReceiverPhone: receiverPhone.String, ReceiverAddr: receiverAddr.String, ReceiverCity: receiverCity.String, CreatedAt: createdAt.String}
+			rowOrder := &Order{OrderID: orderIDValue.String, ItemID: itemID.String, BuyerID: buyerID.String, Quantity: quantity.String, Amount: amount.String, OrderStatus: status.String, CookieID: cookieID.String, IsBargain: int(isBargain.Int64), ReceiverName: receiverName.String, ReceiverPhone: receiverPhone.String, ReceiverAddr: receiverAddr.String, ReceiverCity: receiverCity.String, PriceAdjusted: priceAdjusted != 0, CreatedAt: createdAt.String}
 			result[rowOrder.OrderID] = rowOrder
 		}
 		// rowsErr 保存当前批量订单结果集遍历错误。
@@ -646,22 +656,22 @@ func (o *Orders) findByIDs(ctx context.Context, accountFilter *string, orderIDs 
 func (o *Orders) Get(ctx context.Context, orderID string) (*Order, error) {
 	// ord 用于本次流程后续判断的ord
 	var ord Order
-	// isBargain、version、sysShipped 用于本次流程后续判断的isBargain、version、sysShipped
-	var isBargain, version, sysShipped int
+	// isBargain、version、sysShipped、priceAdjusted 用于本次流程后续判断的isBargain、version、sysShipped、priceAdjusted
+	var isBargain, version, sysShipped, priceAdjusted int
 	// itemID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID、paidAt、shippedAt、completedAt、buyerReviewedAt、lastReviewRequestAt、createdAt、updatedAt 保存商品ID、buyerID、specName、specValue、qty、amount、status、cookieID、receiverName、receiverPhone、receiverAddr、receiverCity、chatID、paidAt、shippedAt、completedAt、buyerReviewedAt、lastReview请求At、createdAt、updatedAt，供当前处理流程使用
 	var itemID, buyerID, specName, specValue, qty, amount, status, cookieID, receiverName, receiverPhone, receiverAddr, receiverCity, chatID, paidAt, shippedAt, completedAt, buyerReviewedAt, lastReviewRequestAt, createdAt, updatedAt sql.NullString
 	// err 用于本次流程后续判断的err
 	err := o.DB.QueryRowContext(ctx,
 		`SELECT order_id, item_id, buyer_id, spec_name, spec_value, quantity, amount,
 		        order_status, cookie_id, is_bargain, receiver_name, receiver_phone, receiver_address,
-		        receiver_city, version, chat_id, system_shipped,
+		        receiver_city, version, chat_id, system_shipped, COALESCE(price_adjusted,0),
 		        COALESCE(paid_at,''),COALESCE(shipped_at,''),COALESCE(completed_at,''),
 		        COALESCE(buyer_reviewed_at,''),COALESCE(last_review_request_at,''),review_request_count,
 		        created_at, updated_at
 		 FROM orders WHERE order_id=? AND deleted_at IS NULL`, orderID).Scan(
 		&ord.OrderID, &itemID, &buyerID, &specName, &specValue, &qty, &amount,
 		&status, &cookieID, &isBargain, &receiverName, &receiverPhone, &receiverAddr,
-		&receiverCity, &version, &chatID, &sysShipped, &paidAt, &shippedAt, &completedAt,
+		&receiverCity, &version, &chatID, &sysShipped, &priceAdjusted, &paidAt, &shippedAt, &completedAt,
 		&buyerReviewedAt, &lastReviewRequestAt, &ord.ReviewRequestCount, &createdAt, &updatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -685,6 +695,7 @@ func (o *Orders) Get(ctx context.Context, orderID string) (*Order, error) {
 	ord.Version = version
 	ord.ChatID = chatID.String
 	ord.SystemShipped = sysShipped != 0
+	ord.PriceAdjusted = priceAdjusted != 0
 	ord.PaidAt = paidAt.String
 	ord.ShippedAt = shippedAt.String
 	ord.CompletedAt = completedAt.String

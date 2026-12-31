@@ -63,7 +63,7 @@ project. This project is an open-source third-party component that works with it
 
 - Unified online status and message management for multiple Xianyu accounts
 - Automated delivery of digital goods, redemption codes, links, or images
-- Paid delivery, staged bargain free shipping, review gifts, overdue review reminders, and unpaid-order price changes
+- Paid delivery (repriced orders fall back to manual delivery), staged bargain free shipping, review gifts, overdue review reminders, and unpaid-order price changes
 - Product and order synchronization, list-based single- or multi-variant detection and publishing, and CSV/XLSX/TSV
   bulk listing with optional ZIP images
 - Controlled AI customer service through OpenAI-compatible endpoints, with an end-to-end connection test

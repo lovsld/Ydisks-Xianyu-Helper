@@ -377,21 +377,11 @@ func (c *Center) handleTask(ctx context.Context, task Task) (bool, error) {
 	if task.TriggerType == TriggerBargainPending {
 		return c.handleBargainPending(ctx, task)
 	}
-	if task.TriggerType == TriggerOrderCompleted {
-		// 买家确认收货事件只更新本地订单完成事实，自动评价由账号任务扫描该事实后独立执行。
-		return true, nil
-	}
-	if task.TriggerType == TriggerOrderPaid && !task.ForceConfirmShipment {
-		// autoDelivery、autoDeliveryErr 分别保存账号自动发货总开关（auto_confirm）和读取错误。
-		autoDelivery, autoDeliveryErr := c.autoDeliveryEnabled(ctx, task.AccountID)
-		if autoDeliveryErr != nil {
-			return false, autoDeliveryErr
-		}
-		if !autoDelivery {
-			c.logger.Info("账号未开启自动发货，跳过付款自动发货", "account", task.AccountID, "order_id", task.OrderID)
-			c.audit.skipped(ctx, task, "账号未开启自动发货")
-			return false, nil
-		}
+	// 确认收货、卖家改价事实与付款发货门禁在独立方法中收口，避免 handleTask 分支过多。
+	if executed, stopped, gateErr := c.settleNonActionTriggers(ctx, task); gateErr != nil {
+		return false, gateErr
+	} else if stopped {
+		return executed, nil
 	}
 	// aiPricingActive 表示订单创建事件已由互斥的 AI 议价模式接管；aiPricingErr 是报价执行或状态收口错误。
 	if aiPricingActive, aiPricingErr := c.handleAIPricingMode(ctx, task); aiPricingActive || aiPricingErr != nil {

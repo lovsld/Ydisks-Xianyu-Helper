@@ -82,6 +82,8 @@ type UpsertOptions struct {
 	IsBargain *bool
 	// SystemShipped 表示是否由系统完成发货。
 	SystemShipped *bool
+	// PriceAdjusted 表示订单付款前已被卖家改价；仅改价用例与改价事件写入，订单同步保持 nil 不得清除已有标记。
+	PriceAdjusted *bool
 	// PlatformSnapshot 表示 OrderStatus 来自刚读取的闲鱼订单列表或详情，可把“退款中”恢复为“待发货”；
 	// 事件推断或人工输入的状态必须保持 false。
 	PlatformSnapshot bool

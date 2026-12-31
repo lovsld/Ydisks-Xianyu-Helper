@@ -28,7 +28,10 @@ const (
 	TriggerBargainPending = "bargain_pending"
 	TriggerBuyerReviewed  = "buyer_reviewed"
 	// TriggerRefundRequested 表示买家在聊天中发起退款申请的系统卡片；它不进入规则匹配，只触发 API 卡退款回调。
-	TriggerRefundRequested      = "refund_requested"
+	TriggerRefundRequested = "refund_requested"
+	// TriggerPriceModified 表示卖家修改未付款订单价格后的平台确认卡片；它不进入规则匹配，只写入订单改价事实，
+	// 付款后自动发货门禁据此把该订单转为人工发货。
+	TriggerPriceModified        = "price_modified"
 	TriggerReviewMissingTimeout = "review_missing_timeout"
 
 	ActionConfirmShipment = "confirm_shipment"
@@ -149,6 +152,9 @@ func ExtractTaskFromWS(accountID, cookieStr string, raw map[string]any) *Task {
 	case isBargainReadyCard(f) && isSystemEvent(f):
 		task.TriggerType = TriggerOrderPaid
 		task.IsBargain = true
+	// 改价确认卡片必须先于付款事件判断：它只更新订单改价事实，不产生发货副作用，也不进入规则匹配。
+	case isPriceModifiedEvent(f) && isSystemEvent(f):
+		task.TriggerType = TriggerPriceModified
 	case isOrderPaidEvent(f):
 		task.TriggerType = TriggerOrderPaid
 	case isOrderCreatedEvent(f):

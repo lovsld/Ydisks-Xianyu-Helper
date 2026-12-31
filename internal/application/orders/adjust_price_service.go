@@ -166,12 +166,15 @@ func adjustPriceFailure(call AdjustPriceCallResult) error {
 func (s *AdjustPriceService) persistAdjustedAmount(ctx context.Context, order *Order, orderID string, priceCents int64) AdjustPriceResult {
 	// amount 是改价后的本地金额文本。
 	amount := FormatCents(priceCents)
+	// adjusted 是订单改价标记；付款后自动发货门禁读取它，把改价订单转为人工发货。
+	adjusted := true
 	// upsertErr 是远端成功后本地金额写入错误。
 	upsertErr := s.repository.UpsertOrder(ctx, orderID, UpsertOptions{
 		CookieID: order.CookieID, OrderStatus: NormalizeOrderStatus(strings.TrimSpace(order.OrderStatus)), ItemID: order.ItemID,
 		BuyerID: order.BuyerID, ReceiverName: order.ReceiverName, ReceiverPhone: order.ReceiverPhone,
 		ReceiverAddress: order.ReceiverAddress, ReceiverCity: order.ReceiverCity, ChatID: order.ChatID,
 		SpecName: order.SpecName, SpecValue: order.SpecValue, Quantity: order.Quantity, Amount: amount,
+		PriceAdjusted: &adjusted,
 	})
 	if upsertErr == nil {
 		return AdjustPriceResult{OrderID: orderID, Amount: amount, Status: "succeeded", Message: "已修改订单价格为 ¥" + amount}

@@ -57,9 +57,10 @@ func orderRowsFromDB(rows []db.OrderRow) []orderapp.OrderRow {
 			ItemDetail: row.ItemDetail, BuyerID: row.BuyerID, SpecName: row.SpecName,
 			SpecValue: row.SpecValue, Quantity: row.Quantity, Amount: row.Amount,
 			OrderStatus: row.OrderStatus, CookieID: row.CookieID, IsBargain: row.IsBargain,
-			SystemShipped: row.SystemShipped, ReceiverName: row.ReceiverName,
-			ReceiverPhone: row.ReceiverPhone, ReceiverAddr: row.ReceiverAddr,
-			ReceiverCity: row.ReceiverCity, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			SystemShipped: row.SystemShipped, PriceAdjusted: row.PriceAdjusted,
+			ReceiverName: row.ReceiverName, ReceiverPhone: row.ReceiverPhone,
+			ReceiverAddr: row.ReceiverAddr, ReceiverCity: row.ReceiverCity,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 	}
 	return converted
@@ -77,7 +78,8 @@ func orderFromDB(order *db.Order) *orderapp.Order {
 		IsBargain: order.IsBargain, ReceiverName: order.ReceiverName,
 		ReceiverPhone: order.ReceiverPhone, ReceiverAddress: order.ReceiverAddr,
 		ReceiverCity: order.ReceiverCity, Version: order.Version, ChatID: order.ChatID,
-		SystemShipped: order.SystemShipped, PaidAt: order.PaidAt, ShippedAt: order.ShippedAt,
+		SystemShipped: order.SystemShipped, PriceAdjusted: order.PriceAdjusted,
+		PaidAt: order.PaidAt, ShippedAt: order.ShippedAt,
 		CompletedAt: order.CompletedAt, BuyerReviewedAt: order.BuyerReviewedAt,
 		LastReviewRequestAt: order.LastReviewRequestAt, ReviewRequestCount: order.ReviewRequestCount,
 		CreatedAt: order.CreatedAt, UpdatedAt: order.UpdatedAt,
@@ -216,7 +218,7 @@ func (w orderWriter) UpsertOrder(ctx context.Context, orderID string, options or
 		ReceiverPhone: options.ReceiverPhone, ReceiverAddr: options.ReceiverAddress,
 		ReceiverCity: options.ReceiverCity, ChatID: options.ChatID,
 		IsBargain: options.IsBargain, SystemShipped: options.SystemShipped,
-		PlatformSnapshot: options.PlatformSnapshot,
+		PriceAdjusted: options.PriceAdjusted, PlatformSnapshot: options.PlatformSnapshot,
 	})
 }
 
@@ -230,7 +232,7 @@ func (r OrderRepository) UpsertOrder(ctx context.Context, orderID string, opts o
 		ReceiverPhone: opts.ReceiverPhone, ReceiverAddr: opts.ReceiverAddress,
 		ReceiverCity: opts.ReceiverCity, ChatID: opts.ChatID,
 		IsBargain: opts.IsBargain, SystemShipped: opts.SystemShipped,
-		PlatformSnapshot: opts.PlatformSnapshot,
+		PriceAdjusted: opts.PriceAdjusted, PlatformSnapshot: opts.PlatformSnapshot,
 	}))
 }
 

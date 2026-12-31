@@ -26,18 +26,26 @@ func (r eventFactRecorder) record(ctx context.Context, task Task) error {
 	if r.store == nil || r.store.Orders == nil || r.store.Automation == nil || task.OrderID == "" {
 		return nil
 	}
+	// priceAdjusted 保存改价事件需要写入的订单改价标记；其余事件保持 nil，不得清除已有标记。
+	var priceAdjusted *bool
+	if task.TriggerType == TriggerPriceModified {
+		// adjusted 是恒真的改价标记，仅改价事件写入。
+		adjusted := true
+		priceAdjusted = &adjusted
+	}
 	if // err 用于本次流程后续判断的err
 	err := r.store.Orders.Upsert(ctx, task.OrderID, db.OrderUpsertOpts{
-		CookieID:    task.AccountID,
-		ItemID:      task.ItemID,
-		BuyerID:     task.BuyerID,
-		ChatID:      task.ChatID,
-		OrderStatus: task.OrderStatus,
-		SpecName:    task.SpecName,
-		SpecValue:   task.SpecValue,
-		Quantity:    task.Quantity,
-		Amount:      task.Amount,
-		IsBargain:   confirmedBargainPointer(task.IsBargain),
+		CookieID:      task.AccountID,
+		ItemID:        task.ItemID,
+		BuyerID:       task.BuyerID,
+		ChatID:        task.ChatID,
+		OrderStatus:   task.OrderStatus,
+		SpecName:      task.SpecName,
+		SpecValue:     task.SpecValue,
+		Quantity:      task.Quantity,
+		Amount:        task.Amount,
+		IsBargain:     confirmedBargainPointer(task.IsBargain),
+		PriceAdjusted: priceAdjusted,
 	}); err != nil {
 		return fmt.Errorf("记录自动化事件订单事实: %w", err)
 	}

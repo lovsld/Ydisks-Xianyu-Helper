@@ -158,6 +158,7 @@ export const getOrderDetail = async (orderId: string): Promise<{ /** success 表
     spec_value: result.data.spec_value ?? '',
     is_bargain: result.data.is_bargain ?? 0,
     system_shipped: result.data.system_shipped ?? false,
+    price_adjusted: result.data.price_adjusted ?? false,
     receiver_name: result.data.receiver_name ?? '',
     receiver_phone: result.data.receiver_phone ?? '',
     receiver_address: result.data.receiver_address ?? '',
