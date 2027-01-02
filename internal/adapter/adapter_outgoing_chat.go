@@ -26,3 +26,16 @@ func (a *Adapter) HandleOutgoingChatMessage(ctx context.Context, message engine.
 		BuyerID: message.BuyerID}, message.MessageKey, messageType, content, message.ObservedAt)
 	return err
 }
+
+// ObserveSellerMessage 把识别为卖家本人发送的文本消息写入 AI 会话记录（role=seller、item_id 留空），
+// 供 AI 回复时学习店主的说话方式与商品知识；同会话同正文去重，仓储缺失或正文为空时静默跳过。
+func (a *Adapter) ObserveSellerMessage(ctx context.Context, accountID, chatID, buyerID, text string) error {
+	if a == nil || a.store == nil || a.store.AIReply == nil {
+		return nil
+	}
+	if strings.TrimSpace(accountID) == "" || strings.TrimSpace(chatID) == "" || strings.TrimSpace(text) == "" {
+		return nil
+	}
+	// err 是卖家消息落库错误；去重由仓储按同会话同正文保证。
+	return a.store.AIReply.RecordSellerMessage(ctx, accountID, chatID, buyerID, strings.TrimSpace(text))
+}

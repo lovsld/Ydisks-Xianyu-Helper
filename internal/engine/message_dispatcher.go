@@ -255,6 +255,8 @@ func (d *messageDispatcher) handleArrivedMessage(ctx context.Context, decrypted 
 			d.logger.InfoContext(ctx, "检测到人工回复，会话进入人工介入暂停窗口", "chat_id", ownEcho.ChatID)
 			// 人工已经回答：取消尚未开始的合并等待，并顶替正在生成但未提交的 AI/Agent 回复。
 			d.cancelPendingReply(ownEcho.ChatID)
+			// 卖家本人的话是 AI 学习说话方式与商品知识的素材；交给可选处理器落库，失败只记录日志，不影响回复链。
+			d.observeSellerMessage(ctx, *ownEcho)
 		}
 		// handler 保存当前可选业务处理器；旧集成未实现出站观察能力时保持原有仅过滤语义。
 		if handler := d.currentHandler(); handler != nil {

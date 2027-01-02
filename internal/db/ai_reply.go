@@ -389,6 +389,70 @@ func (a *AIReply) CurrentBargainCount(ctx context.Context, cookieID, chatID, ite
 	return count, err
 }
 
+// SellerConversationRole 是卖家本人消息在 ai_conversations 中的角色标签。
+// 这类记录 item_id 留空，表示不绑定商品的会话级素材，不会混入按商品过滤的 AI 对话历史。
+const SellerConversationRole = "seller"
+
+// RecordSellerMessage 记录一条识别为卖家本人发送的会话消息，供 AI 回复时学习店主的说话方式与商品知识。
+// 同会话同正文只记录一次，平台重复回显不会重复入库；userID 是会话对端（买家）标识，可为空。
+func (a *AIReply) RecordSellerMessage(ctx context.Context, cookieID, chatID, userID, text string) error {
+	// existing 保存该会话中相同正文的卖家消息条数，用于去重。
+	var existing int
+	// err 保存去重查询错误。
+	if err := a.DB.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM ai_conversations
+		 WHERE cookie_id=? AND chat_id=? AND role=? AND content=?`, cookieID, chatID, SellerConversationRole, text).Scan(&existing); err != nil {
+		return err
+	}
+	if existing > 0 {
+		return nil
+	}
+	// err 保存卖家消息写入错误；intent 固定标记素材来源，便于运维排查。
+	_, err := a.DB.ExecContext(ctx, `
+		INSERT INTO ai_conversations (cookie_id,chat_id,user_id,item_id,role,content,intent,bargain_count)
+		VALUES (?,?,?,?,?,?,?,?)`, cookieID, chatID, userID, "", SellerConversationRole, text, "seller_style", 0)
+	return err
+}
+
+// SellerStyleMessages 返回该会话最近的卖家本人消息，按时间正序；limit 夹取到 1–20，默认 10。
+// 没有记录时返回空切片；查询失败返回错误，由调用方决定降级。
+func (a *AIReply) SellerStyleMessages(ctx context.Context, cookieID, chatID string, limit int) ([]string, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 10
+	}
+	// rows、err 保存最近卖家消息的查询结果。
+	rows, err := a.DB.QueryContext(ctx, `
+		SELECT content FROM ai_conversations
+		 WHERE cookie_id=? AND chat_id=? AND role=?
+		 ORDER BY id DESC LIMIT ?`, cookieID, chatID, SellerConversationRole, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	// reversed 保存按时间倒序读出的正文，随后翻转为正序。
+	var reversed []string
+	for rows.Next() {
+		// content 是当前行的卖家消息正文。
+		var content string
+		// err 保存当前行扫描错误。
+		if err := rows.Scan(&content); err != nil {
+			return nil, err
+		}
+		reversed = append(reversed, content)
+	}
+	// err 保存遍历结束后的聚合错误。
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// messages 是翻转后按时间正序的消息，最后一条最接近当前买家消息。
+	messages := make([]string, len(reversed))
+	// i、content 遍历倒序读出的正文，逐个写入正序结果。
+	for i, content := range reversed {
+		messages[len(reversed)-1-i] = content
+	}
+	return messages, nil
+}
+
 // AddConversation 追加一条会话消息。
 func (a *AIReply) AddConversation(ctx context.Context, cookieID, chatID, userID, itemID string, message AIConversationMessage) error {
 	// err 用于本次流程后续判断的err
