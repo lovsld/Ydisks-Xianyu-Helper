@@ -106,6 +106,51 @@ func TestDispatcherPlaceholderDoesNotPauseButSellerEchoPausesAndRecords(t *testi
 	}
 }
 
+// sellerStyleSendHandler 在出站观察处理器之上记录卖家消息记录端口收到的正文。
+type sellerStyleSendHandler struct {
+	outgoingObserverHandler
+	// mu 保护 sellerTexts，断言可与发送链并发。
+	mu sync.Mutex
+	// sellerTexts 按到达顺序保存 ObserveSellerMessage 收到的正文。
+	sellerTexts []string
+}
+
+// ObserveSellerMessage 记录一条卖家本人消息正文。
+func (h *sellerStyleSendHandler) ObserveSellerMessage(_ context.Context, _, _, _, text string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sellerTexts = append(h.sellerTexts, text)
+	return nil
+}
+
+// TestManualWebSendRecordsSellerStyle 验证网页人工发送成功后把店主原话交给学习素材端口，
+// 自动回复链的发送不重复记录。
+func TestManualWebSendRecordsSellerStyle(t *testing.T) {
+	// handler 是记录卖家消息的测试处理器。
+	handler := &sellerStyleSendHandler{}
+	// account 是绑定测试处理器的账号运行时。
+	account := New(Config{CookieID: "account-web", CookieStr: "unb=me-web", Handler: handler})
+	// conn 是接收发送的假连接。
+	conn := &fakeWSConn{}
+	account.mu.Lock()
+	account.conn = conn
+	account.mu.Unlock()
+	// err 是网页人工发送的错误。
+	if err := account.SendText(context.Background(), "chat-web", "buyer-web", "亲，在的"); err != nil {
+		t.Fatal(err)
+	}
+	if len(handler.sellerTexts) != 1 || handler.sellerTexts[0] != "亲，在的" {
+		t.Fatalf("网页人工发送应记录卖家原话: %v", handler.sellerTexts)
+	}
+	// err 是自动回复链发送的错误。
+	if err := account.SendText(WithAutomaticReply(context.Background()), "chat-web", "buyer-web", "稍等哈"); err != nil {
+		t.Fatal(err)
+	}
+	if len(handler.sellerTexts) != 1 {
+		t.Fatalf("自动回复链不应记录卖家素材: %v", handler.sellerTexts)
+	}
+}
+
 // TestBuildSellerStylePrompt 验证话术参考区包含全部店主原话与使用边界说明。
 func TestBuildSellerStylePrompt(t *testing.T) {
 	// prompt 是组装后的参考区文本。

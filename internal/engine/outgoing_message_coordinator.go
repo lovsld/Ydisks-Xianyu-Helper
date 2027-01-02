@@ -133,6 +133,16 @@ func (c *outgoingMessageCoordinator) sendText(ctx context.Context, chatID, toUse
 			a.logger.Warn("保存出站聊天旁路失败", "account", a.CookieID, "chat_id", chatID, "err", err)
 		}
 	}
+	// 网页人工发送的店主原话同样是 AI 学习素材；自动回复链的原话由回显判定记录，这里只记录非自动发送。
+	if !isAutomaticSend(ctx) {
+		// sellerObserver、supported 是卖家消息记录端口及其实现判断。
+		if sellerObserver, supported := a.handler.(sellerMessageObserver); supported {
+			// err 是卖家消息落库错误；失败只记录告警，不改变发送成功结果。
+			if err := sellerObserver.ObserveSellerMessage(ctx, a.CookieID, chatID, toUserID, text); err != nil {
+				a.logger.Warn("记录卖家本人消息失败", "account", a.CookieID, "chat_id", chatID, "err", err)
+			}
+		}
+	}
 	return nil
 }
 
